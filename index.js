@@ -45,4 +45,15 @@ client.once('ready', async () => {
   await registerCommands();
 });
 
+client.on('interactionCreate', async interaction => {
+  if (!interaction.isChatInputCommand()) return;
+
+  if (interaction.commandName === 'auction') {
+    await interaction.reply({
+      content: '🛠 Auction creation modal will open here (next step).',
+      ephemeral: true
+    });
+  }
+});
+
 client.login(TOKEN);
