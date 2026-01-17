@@ -82,6 +82,7 @@ client.on('interactionCreate', async interaction => {
   /* ========= /auction ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
 
+    /* ===== TRAVA DE LEILÃO ATIVO NO CANAL (ADICIONADO) ===== */
     const channelHasAuction = [...activeAuctions.values()]
       .some(a => a.channelId === interaction.channel.id);
 
@@ -91,6 +92,7 @@ client.on('interactionCreate', async interaction => {
         ephemeral: true
       });
     }
+    /* ===================================================== */
 
     if (!interaction.member.roles.cache.has(AUCTION_ROLE_ID)) {
       return interaction.reply({
@@ -126,7 +128,7 @@ client.on('interactionCreate', async interaction => {
     return interaction.showModal(modal);
   }
 
-  /* ========= AUCTION MODAL ========= */
+  /* ========= MODAL SUBMIT ========= */
   if (interaction.isModalSubmit() && interaction.customId === 'auction_modal') {
 
     const bid = Number(interaction.fields.getTextInputValue('bid'));
@@ -178,17 +180,18 @@ client.on('interactionCreate', async interaction => {
       ephemeral: true
     });
 
-    draft.timeout = setTimeout(() => {
-      auctionDrafts.delete(interaction.user.id);
-    }, 60000);
+    draft.timeout = setTimeout(() => auctionDrafts.delete(interaction.user.id), 60000);
   }
 
-  /* ========= BUTTONS ========= */
+  /* ========= BID BUTTONS ========= */
   if (!interaction.isButton()) return;
 
   const [action, auctionId] = interaction.customId.split(':');
   const auction = activeAuctions.get(auctionId);
-  if (!auction) return interaction.reply({ content: '❌ Auction inactive.', ephemeral: true });
+
+  if (!auction) {
+    return interaction.reply({ content: '❌ Auction inactive.', ephemeral: true });
+  }
 
   if (interaction.user.id === auction.sellerId) {
     return interaction.reply({ content: '❌ Seller cannot bid.', ephemeral: true });
@@ -196,13 +199,16 @@ client.on('interactionCreate', async interaction => {
 
   /* ===== BID MIN ===== */
   if (action === 'bid_min') {
+
     await interaction.deferUpdate();
 
-    auction.currentBid = auction.hasBids
-      ? auction.currentBid + auction.minIncrement
-      : auction.initialBid;
+    if (!auction.hasBids) {
+      auction.currentBid = auction.initialBid;
+      auction.hasBids = true;
+    } else {
+      auction.currentBid += auction.minIncrement;
+    }
 
-    auction.hasBids = true;
     auction.highestBidderId = interaction.user.id;
 
     await interaction.channel.send(
@@ -237,13 +243,13 @@ client.on('interactionCreate', async interaction => {
     return interaction.showModal(modal);
   }
 
-  /* ===== AUTOBID MODAL ===== */
+  /* ========= AUTOBID MODAL ========= */
   if (interaction.isModalSubmit() && interaction.customId.startsWith('auto_bid:')) {
 
     const auctionId = interaction.customId.split(':')[1];
     const auction = activeAuctions.get(auctionId);
-    const max = Number(interaction.fields.getTextInputValue('max'));
 
+    const max = Number(interaction.fields.getTextInputValue('max'));
     if (isNaN(max) || max <= auction.currentBid) {
       return interaction.reply({ content: '❌ Max bid must be higher than current bid.', ephemeral: true });
     }
@@ -252,8 +258,8 @@ client.on('interactionCreate', async interaction => {
 
     if (!auction.hasBids) {
       auction.currentBid = auction.initialBid;
-      auction.hasBids = true;
       auction.highestBidderId = interaction.user.id;
+      auction.hasBids = true;
 
       await interaction.channel.send(
         `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
@@ -409,16 +415,16 @@ async function repostAuction(auction) {
 
   try {
     const channel = await client.channels.fetch(auction.channelId);
-    const old = await channel.messages.fetch(auction.messageId).catch(() => null);
-    if (old) await old.delete().catch(() => null);
+    const oldMessage = await channel.messages.fetch(auction.messageId).catch(() => null);
+    if (oldMessage) await oldMessage.delete().catch(() => null);
 
-    const msg = await channel.send({
+    const newMsg = await channel.send({
       files: auction.images,
       embeds: [buildAuctionEmbed(auction)],
       components: [buildAuctionButtons(auction.auctionId)]
     });
 
-    auction.messageId = msg.id;
+    auction.messageId = newMsg.id;
   } finally {
     auction.isUpdating = false;
   }
