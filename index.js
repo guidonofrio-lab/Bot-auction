@@ -16,7 +16,6 @@ const {
   ButtonStyle
 } = require('discord.js');
 
-
 /* =========================
    CLIENT
 ========================= */
@@ -66,6 +65,7 @@ client.once('ready', async () => {
    STORAGE
 ========================= */
 const auctionDrafts = new Map();
+const activeAuctions = new Map();
 
 /* =========================
    INTERACTIONS
@@ -186,10 +186,113 @@ client.on('interactionCreate', async interaction => {
     draft.timeout = timeout;
     auctionDrafts.set(interaction.user.id, draft);
   }
+
+  /* =========================
+     BID BUTTONS
+  ========================= */
+  if (interaction.isButton()) {
+
+    const auction = activeAuctions.get(interaction.message.id);
+    if (!auction) {
+      return interaction.reply({
+        content: '❌ This auction is no longer active.',
+        ephemeral: true
+      });
+    }
+
+    if (interaction.user.id === auction.sellerId) {
+      return interaction.reply({
+        content: '❌ The seller cannot place bids.',
+        ephemeral: true
+      });
+    }
+
+    /* BID MIN */
+    if (interaction.customId === 'bid_min') {
+
+      const newBid = auction.currentBid + auction.minIncrement;
+
+      auction.currentBid = newBid;
+      auction.highestBidderId = interaction.user.id;
+
+      await updateAuctionEmbed(interaction.message, auction);
+
+      return interaction.reply({
+        content: `✅ Bid placed: **${newBid} ${auction.currency}**`,
+        ephemeral: true
+      });
+    }
+
+    /* CUSTOM BID */
+    if (interaction.customId === 'bid_custom') {
+
+      const modal = new ModalBuilder()
+        .setCustomId(`custom_bid_${interaction.message.id}`)
+        .setTitle('Custom Bid');
+
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('amount')
+            .setLabel('Bid amount (numbers only)')
+            .setStyle(TextInputStyle.Short)
+            .setRequired(true)
+        )
+      );
+
+      return interaction.showModal(modal);
+    }
+  }
+
+  /* =========================
+     CUSTOM BID MODAL
+  ========================= */
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('custom_bid_')) {
+
+    const messageId = interaction.customId.replace('custom_bid_', '');
+    const auction = activeAuctions.get(messageId);
+
+    if (!auction) {
+      return interaction.reply({
+        content: '❌ This auction is no longer active.',
+        ephemeral: true
+      });
+    }
+
+    if (interaction.user.id === auction.sellerId) {
+      return interaction.reply({
+        content: '❌ The seller cannot place bids.',
+        ephemeral: true
+      });
+    }
+
+    const amount = Number(interaction.fields.getTextInputValue('amount'));
+    const minAllowed = auction.currentBid + auction.minIncrement;
+
+    if (isNaN(amount) || amount < minAllowed) {
+      return interaction.reply({
+        content: `❌ Minimum bid is **${minAllowed} ${auction.currency}**`,
+        ephemeral: true
+      });
+    }
+
+    auction.currentBid = amount;
+    auction.highestBidderId = interaction.user.id;
+
+    const channel = await client.channels.fetch(auction.channelId);
+    const message = await channel.messages.fetch(auction.messageId);
+
+    await updateAuctionEmbed(message, auction);
+
+    return interaction.reply({
+      content: `✅ Bid placed: **${amount} ${auction.currency}**`,
+      ephemeral: true
+    });
+  }
 });
 
 /* =========================
-   IMAGE HANDLER (FINAL)
+   IMAGE HANDLER
 ========================= */
 client.on('messageCreate', async message => {
   if (message.author.bot) return;
@@ -205,65 +308,75 @@ client.on('messageCreate', async message => {
 
   if (validAttachments.length === 0) return;
 
-  // cancelar timeout
   if (draft.timeout) clearTimeout(draft.timeout);
   draft.published = true;
 
-  // baixar imagens
-  const files = [];
-  for (const att of validAttachments) {
-    const res = await fetch(att.url);
-    const buffer = Buffer.from(await res.arrayBuffer());
-    files.push({ attachment: buffer, name: att.name });
-  }
-
-  // apagar mensagem do usuário
   await message.delete().catch(() => null);
-
-  // apagar mensagem ephemeral
   await draft.interaction.deleteReply().catch(() => null);
 
-  // EMBED (SEM IMAGEM)
   const embed = new EmbedBuilder()
     .setTitle(draft.item)
     .setDescription(draft.description)
     .setColor(0x00b0f4)
     .addFields(
       { name: 'Seller', value: `<@${draft.seller.id}>`, inline: true },
-      { name: 'Starting Bid', value: `${draft.bid} ${draft.currency}`, inline: true },
+      { name: 'Current Bid', value: `${draft.bid} ${draft.currency}`, inline: true },
       { name: 'Min Increment', value: `${draft.increment} ${draft.currency}`, inline: true },
       { name: 'Duration', value: `${draft.duration}h`, inline: true },
-      { name: 'Status', value: '🟢 ACTIVE', inline: true }
+      { name: 'Highest Bidder', value: 'No bids yet', inline: true }
     )
     .setFooter({ text: 'Auctioneer System' })
     .setTimestamp();
 
   const buttons = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId('bid_min')
-      .setLabel('Bid Min Increment')
-      .setStyle(ButtonStyle.Success),
-    new ButtonBuilder()
-      .setCustomId('bid_custom')
-      .setLabel('Custom Bid')
-      .setStyle(ButtonStyle.Primary),
-    new ButtonBuilder()
-      .setCustomId('bid_auto')
-      .setLabel('Set Auto-Bid')
-      .setStyle(ButtonStyle.Danger)
+    new ButtonBuilder().setCustomId('bid_min').setLabel('Bid Min Increment').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId('bid_custom').setLabel('Custom Bid').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId('bid_auto').setLabel('Set Auto-Bid').setStyle(ButtonStyle.Danger)
   );
 
-  // 1️⃣ enviar imagens
-  await draft.channel.send({ files });
+  await draft.channel.send({ files: validAttachments });
 
-  // 2️⃣ enviar embed + botões
-  await draft.channel.send({
+  const auctionMessage = await draft.channel.send({
     embeds: [embed],
     components: [buttons]
   });
 
+  activeAuctions.set(auctionMessage.id, {
+    messageId: auctionMessage.id,
+    channelId: auctionMessage.channel.id,
+    sellerId: draft.seller.id,
+    currency: draft.currency,
+    minIncrement: draft.increment,
+    currentBid: draft.bid,
+    highestBidderId: null,
+    endTime: Date.now() + draft.duration * 60 * 60 * 1000
+  });
+
   auctionDrafts.delete(message.author.id);
 });
+
+/* =========================
+   UPDATE EMBED
+========================= */
+async function updateAuctionEmbed(message, auction) {
+
+  const embed = EmbedBuilder.from(message.embeds[0]);
+
+  embed.setFields(
+    { name: 'Current Bid', value: `${auction.currentBid} ${auction.currency}`, inline: true },
+    { name: 'Min Increment', value: `${auction.minIncrement} ${auction.currency}`, inline: true },
+    { name: 'Duration', value: 'Running', inline: true },
+    {
+      name: 'Highest Bidder',
+      value: auction.highestBidderId
+        ? `<@${auction.highestBidderId}>`
+        : 'No bids yet',
+      inline: true
+    }
+  );
+
+  await message.edit({ embeds: [embed] });
+}
 
 /* =========================
    LOGIN
