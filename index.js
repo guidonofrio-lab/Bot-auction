@@ -38,8 +38,8 @@ const AUCTION_ROLE_ID = '1461781456320725156';
 /* =========================
    STORAGE
 ========================= */
-const auctionDrafts = new Map();
-const activeAuctions = new Map();
+const auctionDrafts = new Map();   // criação
+const activeAuctions = new Map();  // leilões ativos
 
 /* =========================
    COMMAND
@@ -72,11 +72,14 @@ client.once('ready', async () => {
 ========================= */
 client.on('interactionCreate', async interaction => {
 
-  /* ================= AUCTION COMMAND ================= */
+  /* ========= /auction ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
 
     if (!interaction.member.roles.cache.has(AUCTION_ROLE_ID)) {
-      return interaction.reply({ content: '❌ You must have the Auction Member role.', ephemeral: true });
+      return interaction.reply({
+        content: '❌ You must have the Auction Member role.',
+        ephemeral: true
+      });
     }
 
     const modal = new ModalBuilder()
@@ -95,7 +98,10 @@ client.on('interactionCreate', async interaction => {
           new TextInputBuilder()
             .setCustomId(id)
             .setLabel(label)
-            .setStyle(id === 'description' ? TextInputStyle.Paragraph : TextInputStyle.Short)
+            .setStyle(id === 'description'
+              ? TextInputStyle.Paragraph
+              : TextInputStyle.Short
+            )
             .setRequired(true)
         )
       );
@@ -104,7 +110,75 @@ client.on('interactionCreate', async interaction => {
     return interaction.showModal(modal);
   }
 
-  /* ================= BID BUTTONS ================= */
+  /* ========= MODAL SUBMIT ========= */
+  if (interaction.isModalSubmit() && interaction.customId === 'auction_modal') {
+
+    const bid = interaction.fields.getTextInputValue('bid');
+    const inc = interaction.fields.getTextInputValue('increment');
+    const currency = interaction.fields.getTextInputValue('currency');
+
+    if (isNaN(bid) || isNaN(inc) || /\d/.test(currency)) {
+      return interaction.reply({
+        content: '❌ Invalid values.',
+        ephemeral: true
+      });
+    }
+
+    auctionDrafts.set(interaction.user.id, {
+      seller: interaction.user,
+      channel: interaction.channel,
+      item: interaction.fields.getTextInputValue('item'),
+      description: interaction.fields.getTextInputValue('description'),
+      bid: Number(bid),
+      increment: Number(inc),
+      currency,
+      duration: null,
+      interaction,
+      timeout: null
+    });
+
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId('auction_duration')
+      .setPlaceholder('Select duration')
+      .addOptions(
+        { label: '12 Hours', value: '12' },
+        { label: '24 Hours', value: '24' },
+        { label: '36 Hours', value: '36' },
+        { label: '48 Hours', value: '48' }
+      );
+
+    return interaction.reply({
+      content: '⏱ Select auction duration:',
+      components: [new ActionRowBuilder().addComponents(menu)],
+      ephemeral: true
+    });
+  }
+
+  /* ========= DURATION ========= */
+  if (interaction.isStringSelectMenu() && interaction.customId === 'auction_duration') {
+
+    const draft = auctionDrafts.get(interaction.user.id);
+    if (!draft) return;
+
+    draft.duration = Number(interaction.values[0]);
+
+    await interaction.update({
+      content: '📸 Send auction image(s) now (60 seconds)',
+      components: [],
+      ephemeral: true
+    });
+
+    draft.timeout = setTimeout(async () => {
+      auctionDrafts.delete(interaction.user.id);
+      try {
+        await interaction.editReply({
+          content: '❌ Auction canceled (no images).'
+        });
+      } catch {}
+    }, 60000);
+  }
+
+  /* ========= BID BUTTONS ========= */
   if (interaction.isButton()) {
 
     const auction = activeAuctions.get(interaction.message.id);
@@ -114,10 +188,10 @@ client.on('interactionCreate', async interaction => {
       return interaction.reply({ content: '❌ Seller cannot bid.', ephemeral: true });
     }
 
-    // 🔑 ACK IMEDIATO
+    // ACK imediato
     await interaction.deferUpdate();
 
-    /* ===== BID MIN ===== */
+    /* BID MIN */
     if (interaction.customId === 'bid_min') {
 
       auction.currentBid += auction.minIncrement;
@@ -133,7 +207,7 @@ client.on('interactionCreate', async interaction => {
       await repostAuction(currentMessage, auction);
     }
 
-    /* ===== CUSTOM BID ===== */
+    /* CUSTOM BID */
     if (interaction.customId === 'bid_custom') {
 
       const modal = new ModalBuilder()
@@ -154,7 +228,7 @@ client.on('interactionCreate', async interaction => {
     }
   }
 
-  /* ================= CUSTOM BID MODAL ================= */
+  /* ========= CUSTOM BID MODAL ========= */
   if (interaction.isModalSubmit() && interaction.customId.startsWith('custom_bid_')) {
 
     const messageId = interaction.customId.replace('custom_bid_', '');
@@ -184,17 +258,20 @@ client.on('interactionCreate', async interaction => {
     const currentMessage = await channel.messages.fetch(auction.messageId);
 
     await repostAuction(currentMessage, auction);
-
-    return interaction.deleteReply();
+    await interaction.deleteReply();
   }
 });
 
-/* ================= IMAGE HANDLER ================= */
+/* =========================
+   IMAGE HANDLER
+========================= */
 client.on('messageCreate', async message => {
   if (message.author.bot) return;
 
   const draft = auctionDrafts.get(message.author.id);
-  if (!draft || message.channel.id !== draft.channel.id || message.attachments.size === 0) return;
+  if (!draft) return;
+  if (message.channel.id !== draft.channel.id) return;
+  if (message.attachments.size === 0) return;
 
   if (draft.timeout) clearTimeout(draft.timeout);
 
@@ -231,11 +308,13 @@ client.on('messageCreate', async message => {
   auctionDrafts.delete(message.author.id);
 });
 
-/* ================= HELPERS ================= */
+/* =========================
+   HELPERS
+========================= */
 function buildAuctionEmbed(data, highestBidder) {
   return new EmbedBuilder()
-    .setTitle(data.item || 'Auction')
-    .setDescription(data.description || '')
+    .setTitle(data.item)
+    .setDescription(data.description)
     .setColor(0x00b0f4)
     .addFields(
       { name: 'Current Bid', value: `${data.currentBid ?? data.bid} ${data.currency}`, inline: true },
@@ -273,8 +352,13 @@ async function repostAuction(oldMessage, auction) {
   });
 
   activeAuctions.delete(oldMessage.id);
-  activeAuctions.set(newMessage.id, { ...auction, messageId: newMessage.id });
+  activeAuctions.set(newMessage.id, {
+    ...auction,
+    messageId: newMessage.id
+  });
 }
 
-/* ================= LOGIN ================= */
+/* =========================
+   LOGIN
+========================= */
 client.login(TOKEN);
