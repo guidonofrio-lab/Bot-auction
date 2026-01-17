@@ -31,7 +31,7 @@ const client = new Client({
 const TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
 
-// Roles
+// Role allowed to create auctions
 const AUCTION_ROLE_ID = '1461781456320725156'; // Auction Member
 
 // ======================
@@ -62,9 +62,10 @@ client.once('ready', async () => {
 });
 
 // ======================
-// TEMP STORAGE (memory)
+// TEMP STORAGE
 // ======================
 const auctionDrafts = new Map();
+const imageSessions = new Map();
 
 // ======================
 // INTERACTIONS
@@ -72,124 +73,165 @@ const auctionDrafts = new Map();
 client.on('interactionCreate', async interaction => {
 
   // ===== SLASH COMMAND =====
-  if (interaction.isChatInputCommand()) {
+  if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
 
-    if (interaction.commandName === 'auction') {
-
-      // Role check
-      if (!interaction.member.roles.cache.has(AUCTION_ROLE_ID)) {
-        return interaction.reply({
-          content: '❌ You must have the **Auction Member** role to create auctions.',
-          ephemeral: true
-        });
-      }
-
-      const modal = new ModalBuilder()
-        .setCustomId('auction_modal')
-        .setTitle('Create Auction');
-
-      const itemName = new TextInputBuilder()
-        .setCustomId('item')
-        .setLabel('Item name')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true);
-
-      const description = new TextInputBuilder()
-        .setCustomId('description')
-        .setLabel('Description')
-        .setStyle(TextInputStyle.Paragraph)
-        .setRequired(true);
-
-      const startingBid = new TextInputBuilder()
-        .setCustomId('bid')
-        .setLabel('Starting bid (numbers only)')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true);
-
-      const currency = new TextInputBuilder()
-        .setCustomId('currency')
-        .setLabel('Currency (text only, no numbers)')
-        .setStyle(TextInputStyle.Short)
-        .setRequired(true);
-
-      modal.addComponents(
-        new ActionRowBuilder().addComponents(itemName),
-        new ActionRowBuilder().addComponents(description),
-        new ActionRowBuilder().addComponents(startingBid),
-        new ActionRowBuilder().addComponents(currency)
-      );
-
-      await interaction.showModal(modal);
+    if (!interaction.member.roles.cache.has(AUCTION_ROLE_ID)) {
+      return interaction.reply({
+        content: '❌ You must have the **Auction Member** role.',
+        ephemeral: true
+      });
     }
+
+    const modal = new ModalBuilder()
+      .setCustomId('auction_modal')
+      .setTitle('Create Auction');
+
+    const item = new TextInputBuilder()
+      .setCustomId('item')
+      .setLabel('Item name')
+      .setStyle(TextInputStyle.Short)
+      .setRequired(true);
+
+    const description = new TextInputBuilder()
+      .setCustomId('description')
+      .setLabel('Description')
+      .setStyle(TextInputStyle.Paragraph)
+      .setRequired(true);
+
+    const bid = new TextInputBuilder()
+      .setCustomId('bid')
+      .setLabel('Starting bid (numbers only)')
+      .setStyle(TextInputStyle.Short)
+      .setRequired(true);
+
+    const increment = new TextInputBuilder()
+      .setCustomId('increment')
+      .setLabel('Minimum bid increment (numbers only)')
+      .setStyle(TextInputStyle.Short)
+      .setRequired(true);
+
+    const currency = new TextInputBuilder()
+      .setCustomId('currency')
+      .setLabel('Currency (text only)')
+      .setStyle(TextInputStyle.Short)
+      .setRequired(true);
+
+    modal.addComponents(
+      new ActionRowBuilder().addComponents(item),
+      new ActionRowBuilder().addComponents(description),
+      new ActionRowBuilder().addComponents(bid),
+      new ActionRowBuilder().addComponents(increment),
+      new ActionRowBuilder().addComponents(currency)
+    );
+
+    await interaction.showModal(modal);
   }
 
   // ===== MODAL SUBMIT =====
   if (interaction.isModalSubmit() && interaction.customId === 'auction_modal') {
 
-    const item = interaction.fields.getTextInputValue('item');
-    const description = interaction.fields.getTextInputValue('description');
     const bid = interaction.fields.getTextInputValue('bid');
+    const increment = interaction.fields.getTextInputValue('increment');
     const currency = interaction.fields.getTextInputValue('currency');
 
+    if (isNaN(bid) || isNaN(increment)) {
+      return interaction.reply({ content: '❌ Bid values must be numbers.', ephemeral: true });
+    }
+
     if (/\d/.test(currency)) {
-      return interaction.reply({
-        content: '❌ Currency must NOT contain numbers.',
-        ephemeral: true
-      });
+      return interaction.reply({ content: '❌ Currency cannot contain numbers.', ephemeral: true });
     }
 
     auctionDrafts.set(interaction.user.id, {
-      item,
-      description,
-      bid,
-      currency,
-      channelId: interaction.channel.id
+      creator: interaction.user.id,
+      channelId: interaction.channel.id,
+      item: interaction.fields.getTextInputValue('item'),
+      description: interaction.fields.getTextInputValue('description'),
+      bid: Number(bid),
+      increment: Number(increment),
+      currency
     });
 
     const durationMenu = new StringSelectMenuBuilder()
       .setCustomId('auction_duration')
-      .setPlaceholder('Select auction duration')
+      .setPlaceholder('Select duration')
       .addOptions(
         { label: '12 Hours', value: '12' },
         { label: '24 Hours', value: '24' },
-        { label: '36 Hours (RMT only)', value: '36' },
-        { label: '48 Hours (Bases only)', value: '48' }
+        { label: '36 Hours', value: '36' },
+        { label: '48 Hours', value: '48' }
       );
 
     await interaction.reply({
-      content: '⏱ Select the auction duration:',
+      content: '⏱ Select auction duration:',
       components: [new ActionRowBuilder().addComponents(durationMenu)],
       ephemeral: true
     });
   }
 
-  // ===== DURATION SELECT =====
+  // ===== DURATION =====
   if (interaction.isStringSelectMenu() && interaction.customId === 'auction_duration') {
 
     const draft = auctionDrafts.get(interaction.user.id);
-    if (!draft) {
-      return interaction.reply({
-        content: '❌ Auction draft not found.',
-        ephemeral: true
-      });
-    }
+    if (!draft) return;
 
-    const duration = interaction.values[0];
-
-    draft.duration = duration;
+    draft.duration = Number(interaction.values[0]);
     auctionDrafts.set(interaction.user.id, draft);
+
+    imageSessions.set(interaction.user.id, []);
 
     await interaction.update({
       content:
         `✅ **Auction draft complete**\n\n` +
-        `📦 Item: ${draft.item}\n` +
-        `💰 Starting bid: ${draft.bid} ${draft.currency}\n` +
-        `⏱ Duration: ${duration} hours\n\n` +
-        `📸 Next step: send auction images (coming next).`,
+        `📦 ${draft.item}\n` +
+        `💰 ${draft.bid} ${draft.currency}\n` +
+        `➕ Min increment: ${draft.increment} ${draft.currency}\n` +
+        `⏱ ${draft.duration} hours\n\n` +
+        `📸 **Send auction images now (60 seconds)**`,
       components: [],
       ephemeral: true
     });
+
+    // TIMER
+    setTimeout(async () => {
+      const images = imageSessions.get(interaction.user.id);
+      if (!images || images.length === 0) {
+        imageSessions.delete(interaction.user.id);
+        auctionDrafts.delete(interaction.user.id);
+
+        await interaction.followUp({
+          content: '❌ Auction canceled. No images were sent in time.',
+          ephemeral: true
+        });
+      }
+    }, 60000);
   }
+});
+
+// ======================
+// IMAGE LISTENER
+// ======================
+client.on('messageCreate', async message => {
+  if (message.author.bot) return;
+
+  const draft = auctionDrafts.get(message.author.id);
+  if (!draft) return;
+  if (message.channel.id !== draft.channelId) return;
+
+  if (message.attachments.size === 0) return;
+
+  const images = imageSessions.get(message.author.id);
+  if (!images) return;
+
+  for (const attachment of message.attachments.values()) {
+    if (attachment.contentType?.startsWith('image/')) {
+      images.push(attachment.url);
+    }
+  }
+
+  imageSessions.set(message.author.id, images);
+
+  await message.reply(`📸 Image received (${images.length})`);
 });
 
 // ======================
