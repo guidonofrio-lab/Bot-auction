@@ -16,6 +16,9 @@ const {
   ButtonStyle
 } = require('discord.js');
 
+// ======================
+// CLIENT
+// ======================
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -25,15 +28,23 @@ const client = new Client({
   ]
 });
 
+// ======================
+// ENV
+// ======================
 const TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
 const AUCTION_ROLE_ID = '1461781456320725156';
 
-// ================= COMMAND =================
+// ======================
+// SLASH COMMAND
+// ======================
 const auctionCommand = new SlashCommandBuilder()
   .setName('auction')
   .setDescription('Create a new auction');
 
+// ======================
+// REGISTER COMMANDS
+// ======================
 async function registerCommands() {
   const rest = new REST({ version: '10' }).setToken(TOKEN);
   await rest.put(
@@ -42,21 +53,32 @@ async function registerCommands() {
   );
 }
 
+// ======================
+// READY
+// ======================
 client.once('ready', async () => {
   console.log(`Auctioneer ONLINE as ${client.user.tag}`);
   await registerCommands();
 });
 
-// ================= STORAGE =================
+// ======================
+// STORAGE
+// ======================
 const auctionDrafts = new Map();
-const imageSessions = new Map();
 
-// ================= INTERACTIONS =================
+// ======================
+// INTERACTIONS
+// ======================
 client.on('interactionCreate', async interaction => {
 
+  // /auction
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
+
     if (!interaction.member.roles.cache.has(AUCTION_ROLE_ID)) {
-      return interaction.reply({ content: '❌ Auction Member role required.', ephemeral: true });
+      return interaction.reply({
+        content: '❌ You must have the Auction Member role.',
+        ephemeral: true
+      });
     }
 
     const modal = new ModalBuilder()
@@ -86,6 +108,7 @@ client.on('interactionCreate', async interaction => {
     await interaction.showModal(modal);
   }
 
+  // MODAL SUBMIT
   if (interaction.isModalSubmit() && interaction.customId === 'auction_modal') {
 
     const bid = interaction.fields.getTextInputValue('bid');
@@ -93,7 +116,10 @@ client.on('interactionCreate', async interaction => {
     const currency = interaction.fields.getTextInputValue('currency');
 
     if (isNaN(bid) || isNaN(inc) || /\d/.test(currency)) {
-      return interaction.reply({ content: '❌ Invalid values.', ephemeral: true });
+      return interaction.reply({
+        content: '❌ Invalid values.',
+        ephemeral: true
+      });
     }
 
     auctionDrafts.set(interaction.user.id, {
@@ -104,12 +130,13 @@ client.on('interactionCreate', async interaction => {
       bid: Number(bid),
       increment: Number(inc),
       currency,
-      published: false,
+      duration: null,
       timeout: null,
-      ephemeralInteraction: interaction
+      published: false,
+      interaction // guarda a interação ativa
     });
 
-    const menu = new StringSelectMenuBuilder()
+    const durationMenu = new StringSelectMenuBuilder()
       .setCustomId('auction_duration')
       .setPlaceholder('Select duration')
       .addOptions(
@@ -120,25 +147,37 @@ client.on('interactionCreate', async interaction => {
       );
 
     await interaction.reply({
-      content: '📸 Send auction image now (60 seconds)',
-      components: [new ActionRowBuilder().addComponents(menu)],
+      content: '⏱ Select auction duration:',
+      components: [new ActionRowBuilder().addComponents(durationMenu)],
       ephemeral: true
     });
   }
 
+  // DURATION SELECT
   if (interaction.isStringSelectMenu() && interaction.customId === 'auction_duration') {
 
     const draft = auctionDrafts.get(interaction.user.id);
     if (!draft) return;
 
     draft.duration = Number(interaction.values[0]);
-    imageSessions.set(interaction.user.id, []);
 
+    // EDITA A MESMA MENSAGEM
+    await interaction.update({
+      content: '📸 **Send auction image now (60 seconds)**',
+      components: [],
+      ephemeral: true
+    });
+
+    // TIMER
     const timeout = setTimeout(async () => {
       if (!draft.published) {
         auctionDrafts.delete(interaction.user.id);
-        imageSessions.delete(interaction.user.id);
-        await interaction.followUp({ content: '❌ Auction canceled (no images).', ephemeral: true });
+        try {
+          await interaction.editReply({
+            content: '❌ Auction canceled (no images).',
+            components: []
+          });
+        } catch {}
       }
     }, 60000);
 
@@ -147,12 +186,15 @@ client.on('interactionCreate', async interaction => {
   }
 });
 
-// ================= IMAGE HANDLER =================
+// ======================
+// IMAGE HANDLER
+// ======================
 client.on('messageCreate', async message => {
   if (message.author.bot) return;
 
   const draft = auctionDrafts.get(message.author.id);
-  if (!draft || message.channel.id !== draft.channel.id) return;
+  if (!draft) return;
+  if (message.channel.id !== draft.channel.id) return;
   if (message.attachments.size === 0) return;
 
   const att = [...message.attachments.values()][0];
@@ -160,19 +202,20 @@ client.on('messageCreate', async message => {
 
   if (!name.match(/\.(png|jpg|jpeg|webp|gif)$/)) return;
 
-  // cancel timer
+  // cancela timeout
   if (draft.timeout) clearTimeout(draft.timeout);
   draft.published = true;
 
-  // delete user image
+  // apaga mensagem do usuário
   await message.delete().catch(() => null);
 
-  // remove ephemeral "send image" message
-  await draft.ephemeralInteraction.deleteReply().catch(() => null);
+  // remove mensagem ephemeral
+  await draft.interaction.deleteReply().catch(() => null);
 
-  // wait for CDN sync
+  // espera CDN
   await new Promise(r => setTimeout(r, 500));
 
+  // EMBED
   const embed = new EmbedBuilder()
     .setTitle(draft.item)
     .setDescription(draft.description)
@@ -189,16 +232,26 @@ client.on('messageCreate', async message => {
     .setTimestamp();
 
   const buttons = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('bid_min').setLabel('Bid Min Increment').setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId('bid_custom').setLabel('Custom Bid').setStyle(ButtonStyle.Primary),
-    new ButtonBuilder().setCustomId('bid_auto').setLabel('Set Auto-Bid').setStyle(ButtonStyle.Danger)
+    new ButtonBuilder()
+      .setCustomId('bid_min')
+      .setLabel('Bid Min Increment')
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId('bid_custom')
+      .setLabel('Custom Bid')
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId('bid_auto')
+      .setLabel('Set Auto-Bid')
+      .setStyle(ButtonStyle.Danger)
   );
 
   await draft.channel.send({ embeds: [embed], components: [buttons] });
 
   auctionDrafts.delete(message.author.id);
-  imageSessions.delete(message.author.id);
 });
 
-// ================= LOGIN =================
+// ======================
+// LOGIN
+// ======================
 client.login(TOKEN);
