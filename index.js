@@ -11,7 +11,9 @@ const {
   TextInputStyle,
   ActionRowBuilder,
   StringSelectMenuBuilder,
-  EmbedBuilder
+  EmbedBuilder,
+  ButtonBuilder,
+  ButtonStyle
 } = require('discord.js');
 
 // ======================
@@ -31,7 +33,7 @@ const client = new Client({
 // ======================
 const TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
-const AUCTION_ROLE_ID = '1461781456320725156'; // Auction Member
+const AUCTION_ROLE_ID = '1461781456320725156';
 
 // ======================
 // SLASH COMMAND
@@ -49,7 +51,6 @@ async function registerCommands() {
     Routes.applicationGuildCommands(client.user.id, GUILD_ID),
     { body: [auctionCommand.toJSON()] }
   );
-  console.log('Slash commands registered successfully.');
 }
 
 // ======================
@@ -71,11 +72,10 @@ const imageSessions = new Map();
 // ======================
 client.on('interactionCreate', async interaction => {
 
-  // SLASH
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
 
     if (!interaction.member.roles.cache.has(AUCTION_ROLE_ID)) {
-      return interaction.reply({ content: '❌ You need Auction Member role.', ephemeral: true });
+      return interaction.reply({ content: '❌ Auction Member role required.', ephemeral: true });
     }
 
     const modal = new ModalBuilder()
@@ -105,14 +105,13 @@ client.on('interactionCreate', async interaction => {
     await interaction.showModal(modal);
   }
 
-  // MODAL
   if (interaction.isModalSubmit() && interaction.customId === 'auction_modal') {
 
     const bid = interaction.fields.getTextInputValue('bid');
-    const increment = interaction.fields.getTextInputValue('increment');
+    const inc = interaction.fields.getTextInputValue('increment');
     const currency = interaction.fields.getTextInputValue('currency');
 
-    if (isNaN(bid) || isNaN(increment) || /\d/.test(currency)) {
+    if (isNaN(bid) || isNaN(inc) || /\d/.test(currency)) {
       return interaction.reply({ content: '❌ Invalid values.', ephemeral: true });
     }
 
@@ -122,7 +121,7 @@ client.on('interactionCreate', async interaction => {
       item: interaction.fields.getTextInputValue('item'),
       description: interaction.fields.getTextInputValue('description'),
       bid: Number(bid),
-      increment: Number(increment),
+      increment: Number(inc),
       currency
     });
 
@@ -143,7 +142,6 @@ client.on('interactionCreate', async interaction => {
     });
   }
 
-  // DURATION
   if (interaction.isStringSelectMenu() && interaction.customId === 'auction_duration') {
 
     const draft = auctionDrafts.get(interaction.user.id);
@@ -160,8 +158,8 @@ client.on('interactionCreate', async interaction => {
     });
 
     setTimeout(async () => {
-      const images = imageSessions.get(interaction.user.id);
-      if (!images || images.length === 0) {
+      const imgs = imageSessions.get(interaction.user.id);
+      if (!imgs || imgs.length === 0) {
         auctionDrafts.delete(interaction.user.id);
         imageSessions.delete(interaction.user.id);
         await interaction.followUp({ content: '❌ Auction canceled (no images).', ephemeral: true });
@@ -185,15 +183,14 @@ client.on('messageCreate', async message => {
   if (!images) return;
 
   for (const att of message.attachments.values()) {
-    if (att.contentType?.startsWith('image/')) {
+    const url = att.url.toLowerCase();
+    if (url.endsWith('.png') || url.endsWith('.jpg') || url.endsWith('.jpeg') || url.endsWith('.webp') || url.endsWith('.gif')) {
       images.push(att.url);
     }
   }
 
-  // Delete user image message
   await message.delete();
 
-  // Publish auction on first image
   if (images.length === 1) {
 
     const embed = new EmbedBuilder()
@@ -211,7 +208,22 @@ client.on('messageCreate', async message => {
       .setFooter({ text: 'Auctioneer System' })
       .setTimestamp();
 
-    await draft.channel.send({ embeds: [embed] });
+    const buttons = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('bid_min')
+        .setLabel('Bid Min Increment')
+        .setStyle(ButtonStyle.Success),
+      new ButtonBuilder()
+        .setCustomId('bid_custom')
+        .setLabel('Custom Bid')
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId('bid_auto')
+        .setLabel('Set Auto-Bid')
+        .setStyle(ButtonStyle.Danger)
+    );
+
+    await draft.channel.send({ embeds: [embed], components: [buttons] });
 
     auctionDrafts.delete(message.author.id);
     imageSessions.delete(message.author.id);
