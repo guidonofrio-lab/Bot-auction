@@ -131,8 +131,8 @@ client.on('interactionCreate', async interaction => {
       .addOptions(
         { label: '12 Hours', value: '12' },
         { label: '24 Hours', value: '24' },
-        { label: '36 Hours', value: '36' },
-        { label: '48 Hours', value: '48' }
+        { label: '36 Hours (RMT Only)', value: '36' },
+        { label: '48 Hours (Bases Only)', value: '48' }
       );
 
     await interaction.reply({
@@ -152,19 +152,27 @@ client.on('interactionCreate', async interaction => {
     imageSessions.set(interaction.user.id, []);
 
     await interaction.update({
-      content: '📸 Send auction image now (60 seconds)',
+      content: '📸 Send auction images now (60 seconds)',
       components: [],
       ephemeral: true
     });
 
-    setTimeout(async () => {
-      const imgs = imageSessions.get(interaction.user.id);
-      if (!imgs || imgs.length === 0) {
-        auctionDrafts.delete(interaction.user.id);
-        imageSessions.delete(interaction.user.id);
-        await interaction.followUp({ content: '❌ Auction canceled (no images).', ephemeral: true });
-      }
-    }, 60000);
+    const timeout = setTimeout(async () => {
+      const draft = auctionDrafts.get(interaction.user.id);
+      if (!draft || draft.published) return;
+
+      auctionDrafts.delete(interaction.user.id);
+      imageSessions.delete(interaction.user.id);
+
+     await interaction.followUp({
+       content: '❌ Auction canceled (no images).',
+       ephemeral: true
+     });
+   }, 60000);
+
+   // salva o timer no draft
+   draft.timeout = timeout;
+   auctionDrafts.set(interaction.user.id, draft);
   }
 });
 
