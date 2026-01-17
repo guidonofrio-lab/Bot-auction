@@ -86,7 +86,7 @@ client.on('interactionCreate', async interaction => {
       .setCustomId('auction_modal')
       .setTitle('Create Auction');
 
-    const inputs = [
+    const fields = [
       ['item', 'Item name'],
       ['description', 'Description'],
       ['bid', 'Starting bid (numbers only)'],
@@ -94,7 +94,7 @@ client.on('interactionCreate', async interaction => {
       ['currency', 'Currency (text only)']
     ];
 
-    inputs.forEach(([id, label]) => {
+    fields.forEach(([id, label]) => {
       modal.addComponents(
         new ActionRowBuilder().addComponents(
           new TextInputBuilder()
@@ -112,7 +112,7 @@ client.on('interactionCreate', async interaction => {
     return interaction.showModal(modal);
   }
 
-  /* MODAL SUBMIT */
+  /* AUCTION MODAL */
   if (interaction.isModalSubmit() && interaction.customId === 'auction_modal') {
 
     const bid = interaction.fields.getTextInputValue('bid');
@@ -132,7 +132,6 @@ client.on('interactionCreate', async interaction => {
       increment: Number(inc),
       currency,
       duration: null,
-      published: false,
       interaction,
       timeout: null
     });
@@ -169,12 +168,10 @@ client.on('interactionCreate', async interaction => {
     });
 
     draft.timeout = setTimeout(async () => {
-      if (!draft.published) {
-        auctionDrafts.delete(interaction.user.id);
-        try {
-          await interaction.editReply({ content: '❌ Auction canceled (no images).' });
-        } catch {}
-      }
+      auctionDrafts.delete(interaction.user.id);
+      try {
+        await interaction.editReply({ content: '❌ Auction canceled (no images).' });
+      } catch {}
     }, 60000);
   }
 
@@ -200,7 +197,10 @@ client.on('interactionCreate', async interaction => {
         `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
       );
 
-      await repostAuction(interaction.message, auction);
+      const channel = await client.channels.fetch(auction.channelId);
+      const currentMessage = await channel.messages.fetch(auction.messageId);
+
+      await repostAuction(currentMessage, auction);
       return interaction.deferUpdate();
     }
 
@@ -250,9 +250,9 @@ client.on('interactionCreate', async interaction => {
     );
 
     const channel = await client.channels.fetch(auction.channelId);
-    const oldMessage = await channel.messages.fetch(auction.messageId);
+    const currentMessage = await channel.messages.fetch(auction.messageId);
 
-    await repostAuction(oldMessage, auction);
+    await repostAuction(currentMessage, auction);
     return interaction.deferUpdate();
   }
 });
@@ -268,13 +268,10 @@ client.on('messageCreate', async message => {
   if (message.channel.id !== draft.channel.id) return;
   if (message.attachments.size === 0) return;
 
-  const images = [...message.attachments.values()].filter(att =>
-    (att.name || '').toLowerCase().match(/\.(png|jpg|jpeg|webp|gif)$/)
-  );
+  const images = [...message.attachments.values()];
   if (images.length === 0) return;
 
   if (draft.timeout) clearTimeout(draft.timeout);
-  draft.published = true;
 
   const files = [];
   for (const img of images) {
@@ -287,12 +284,10 @@ client.on('messageCreate', async message => {
   await draft.interaction.deleteReply().catch(() => null);
 
   const embed = buildAuctionEmbed(draft, null);
-
   const buttons = buildAuctionButtons();
 
-  await draft.channel.send({ files });
-
   const auctionMessage = await draft.channel.send({
+    files,
     embeds: [embed],
     components: [buttons]
   });
@@ -348,7 +343,6 @@ async function repostAuction(oldMessage, auction) {
 
   await oldMessage.delete().catch(() => null);
 
-  // envia imagens + embed juntos
   const newMessage = await channel.send({
     files: auction.images,
     embeds: [embed],
