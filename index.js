@@ -175,59 +175,74 @@ client.on('messageCreate', async message => {
   if (message.author.bot) return;
 
   const draft = auctionDrafts.get(message.author.id);
-  if (!draft || message.channel.id !== draft.channel.id) return;
-
+  if (!draft) return;
+  if (message.channel.id !== draft.channel.id) return;
   if (message.attachments.size === 0) return;
 
   const images = imageSessions.get(message.author.id);
   if (!images) return;
 
+  let validImage = null;
+
   for (const att of message.attachments.values()) {
-    const url = att.url.toLowerCase();
-    if (url.endsWith('.png') || url.endsWith('.jpg') || url.endsWith('.jpeg') || url.endsWith('.webp') || url.endsWith('.gif')) {
-      images.push(att.url);
+    const name = att.name?.toLowerCase() || '';
+    if (
+      name.endsWith('.png') ||
+      name.endsWith('.jpg') ||
+      name.endsWith('.jpeg') ||
+      name.endsWith('.webp') ||
+      name.endsWith('.gif')
+    ) {
+      validImage = att.url;
+      break;
     }
   }
 
-  await message.delete();
+  if (!validImage) return;
 
-  if (images.length === 1) {
+  // salva imagem PRIMEIRO
+  images.push(validImage);
+  imageSessions.set(message.author.id, images);
 
-    const embed = new EmbedBuilder()
-      .setTitle(draft.item)
-      .setDescription(draft.description)
-      .setColor(0x00b0f4)
-      .setImage(images[0])
-      .addFields(
-        { name: 'Seller', value: `<@${draft.seller.id}>`, inline: true },
-        { name: 'Starting Bid', value: `${draft.bid} ${draft.currency}`, inline: true },
-        { name: 'Min Increment', value: `${draft.increment} ${draft.currency}`, inline: true },
-        { name: 'Duration', value: `${draft.duration}h`, inline: true },
-        { name: 'Status', value: '🟢 ACTIVE', inline: true }
-      )
-      .setFooter({ text: 'Auctioneer System' })
-      .setTimestamp();
+  // agora pode apagar com segurança
+  await message.delete().catch(() => null);
 
-    const buttons = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId('bid_min')
-        .setLabel('Bid Min Increment')
-        .setStyle(ButtonStyle.Success),
-      new ButtonBuilder()
-        .setCustomId('bid_custom')
-        .setLabel('Custom Bid')
-        .setStyle(ButtonStyle.Primary),
-      new ButtonBuilder()
-        .setCustomId('bid_auto')
-        .setLabel('Set Auto-Bid')
-        .setStyle(ButtonStyle.Danger)
-    );
+  // PUBLICA IMEDIATAMENTE NO PRIMEIRO IMAGE OK
+  const embed = new EmbedBuilder()
+    .setTitle(draft.item)
+    .setDescription(draft.description)
+    .setColor(0x00b0f4)
+    .setImage(validImage)
+    .addFields(
+      { name: 'Seller', value: `<@${draft.seller.id}>`, inline: true },
+      { name: 'Starting Bid', value: `${draft.bid} ${draft.currency}`, inline: true },
+      { name: 'Min Increment', value: `${draft.increment} ${draft.currency}`, inline: true },
+      { name: 'Duration', value: `${draft.duration}h`, inline: true },
+      { name: 'Status', value: '🟢 ACTIVE', inline: true }
+    )
+    .setFooter({ text: 'Auctioneer System' })
+    .setTimestamp();
 
-    await draft.channel.send({ embeds: [embed], components: [buttons] });
+  const buttons = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('bid_min')
+      .setLabel('Bid Min Increment')
+      .setStyle(ButtonStyle.Success),
+    new ButtonBuilder()
+      .setCustomId('bid_custom')
+      .setLabel('Custom Bid')
+      .setStyle(ButtonStyle.Primary),
+    new ButtonBuilder()
+      .setCustomId('bid_auto')
+      .setLabel('Set Auto-Bid')
+      .setStyle(ButtonStyle.Danger)
+  );
 
-    auctionDrafts.delete(message.author.id);
-    imageSessions.delete(message.author.id);
-  }
+  await draft.channel.send({ embeds: [embed], components: [buttons] });
+
+  // cleanup
+  auctionDrafts.delete(message.author.id);
+  imageSessions.delete(message.author.id);
 });
 
 // ======================
