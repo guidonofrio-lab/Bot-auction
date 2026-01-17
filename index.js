@@ -111,7 +111,6 @@ client.on('interactionCreate', async interaction => {
             .setLabel(label)
             .setStyle(id === 'description' ? TextInputStyle.Paragraph : TextInputStyle.Short)
             .setRequired(true)
-          )
         )
       );
     });
@@ -146,7 +145,6 @@ client.on('interactionCreate', async interaction => {
       .setCustomId('auction_duration')
       .setPlaceholder('Select duration')
       .addOptions(
-        { label: '2 Minutes (Test)', value: '2' },
         { label: '12 Hours', value: '12' },
         { label: '24 Hours', value: '24' },
         { label: '36 Hours', value: '36' },
@@ -166,12 +164,12 @@ client.on('interactionCreate', async interaction => {
     const draft = auctionDrafts.get(interaction.user.id);
     if (!draft) return;
 
-    const durationValue = Number(interaction.values[0]);
-    if (![2, 12, 24, 36, 48].includes(durationValue)) {
+    const durationHours = Number(interaction.values[0]);
+    if (![12, 24, 36, 48].includes(durationHours)) {
       return interaction.reply({ content: '❌ Invalid duration.', ephemeral: true });
     }
 
-    draft.durationValue = durationValue; // Armazena o valor selecionado (2 para minutos, outros para horas)
+    draft.duration = durationHours;
 
     await interaction.update({
       content: '📸 Send auction image(s) now (60 seconds)',
@@ -233,7 +231,6 @@ client.on('interactionCreate', async interaction => {
             .setLabel('Bid amount (numbers only)')
             .setStyle(TextInputStyle.Short)
             .setRequired(true)
-          )
         )
       );
 
@@ -258,7 +255,6 @@ client.on('interactionCreate', async interaction => {
             .setLabel('Maximum bid limit (numbers only)')
             .setStyle(TextInputStyle.Short)
             .setRequired(true)
-          )
         )
       );
 
@@ -370,10 +366,8 @@ client.on('messageCreate', async message => {
     components: [buttons]
   });
 
-  // Calcula duração em ms: se 2, trata como minutos; senão, horas
-  const durationMs = draft.durationValue === 2 ? 2 * 60 * 1000 : draft.durationValue * 60 * 60 * 1000;
-  const endTime = Date.now() + durationMs;
-  const endTimeout = setTimeout(() => endAuction(auctionId), durationMs);
+  const endTime = Date.now() + (draft.duration * 60 * 60 * 1000);
+  const endTimeout = setTimeout(() => endAuction(auctionId), draft.duration * 60 * 60 * 1000);
 
   activeAuctions.set(auctionId, {
     auctionId,
@@ -392,7 +386,7 @@ client.on('messageCreate', async message => {
     images: files,
     item: draft.item,
     description: draft.description,
-    durationValue: draft.durationValue,
+    duration: draft.duration,
     endTime,
     endTimeout
   });
