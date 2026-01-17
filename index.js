@@ -19,7 +19,7 @@ const {
 /* =========================
    CONFIG
 ========================= */
-const AUTO_BID_DELAY = 15000; // 15 segundos
+const AUTO_BID_DELAY = 15000;
 
 /* =========================
    CLIENT
@@ -40,13 +40,13 @@ const TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
 
 const AUCTION_ROLE_ID = '1461781456320725156';
-const AUTOBID_ROLE_ID  = '1461781794385952941';
+const AUTOBID_ROLE_ID = '1461781794385952941';
 
 /* =========================
    STORAGE
 ========================= */
-const auctionDrafts  = new Map(); // userId -> draft
-const activeAuctions = new Map(); // auctionId -> auction data
+const auctionDrafts = new Map();   // userId -> draft
+const activeAuctions = new Map();  // auctionId -> auction data
 
 /* =========================
    COMMAND
@@ -102,10 +102,7 @@ client.on('interactionCreate', async interaction => {
           new TextInputBuilder()
             .setCustomId(id)
             .setLabel(label)
-            .setStyle(id === 'description'
-              ? TextInputStyle.Paragraph
-              : TextInputStyle.Short
-            )
+            .setStyle(id === 'description' ? TextInputStyle.Paragraph : TextInputStyle.Short)
             .setRequired(true)
         )
       );
@@ -192,10 +189,10 @@ client.on('interactionCreate', async interaction => {
       auction.highestBidderId = interaction.user.id;
 
       await interaction.channel.send(
-        `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
+        `<@${auction.highestBidderId}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
       );
 
-      scheduleAutoBid(auction);
+      scheduleAutoBid(auction, interaction.user.id);
       await repostAuction(await fetchAuctionMessage(auction), auction);
     }
 
@@ -261,10 +258,10 @@ client.on('interactionCreate', async interaction => {
     auction.highestBidderId = interaction.user.id;
 
     await interaction.channel.send(
-      `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
+      `<@${auction.highestBidderId}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
     );
 
-    scheduleAutoBid(auction);
+    scheduleAutoBid(auction, interaction.user.id);
     await repostAuction(await fetchAuctionMessage(auction), auction);
 
     await interaction.deleteReply();
@@ -344,7 +341,7 @@ client.on('messageCreate', async message => {
 /* =========================
    AUTOBID CORE
 ========================= */
-function scheduleAutoBid(auction) {
+function scheduleAutoBid(auction, lastBidderId) {
 
   if (auction.autoBidTimeout) return;
 
@@ -353,7 +350,7 @@ function scheduleAutoBid(auction) {
     auction.autoBidTimeout = null;
 
     const before = auction.currentBid;
-    resolveAutoBids(auction);
+    resolveAutoBids(auction, lastBidderId);
 
     if (auction.currentBid === before) return;
 
@@ -369,7 +366,7 @@ function scheduleAutoBid(auction) {
   }, AUTO_BID_DELAY);
 }
 
-function resolveAutoBids(auction) {
+function resolveAutoBids(auction, lastBidderId) {
 
   let updated = true;
 
@@ -380,6 +377,9 @@ function resolveAutoBids(auction) {
     let bestLimit = 0;
 
     for (const [userId, limit] of auction.autoBids.entries()) {
+
+      if (userId === lastBidderId) continue;
+
       if (limit > bestLimit && limit > auction.currentBid) {
         bestLimit = limit;
         bestUser = userId;
@@ -406,14 +406,22 @@ async function fetchAuctionMessage(auction) {
 }
 
 function buildAuctionEmbed(data, highestBidder) {
+
+  const currentBid = data.currentBid ?? data.bid;
+  const minIncrement = data.minIncrement ?? data.increment;
+
   return new EmbedBuilder()
     .setTitle(data.item)
     .setDescription(data.description)
     .setColor(0x00b0f4)
     .addFields(
-      { name: 'Current Bid', value: `${data.currentBid} ${data.currency}`, inline: true },
-      { name: 'Min Increment', value: `${data.minIncrement} ${data.currency}`, inline: true },
-      { name: 'Highest Bidder', value: highestBidder ? `<@${highestBidder}>` : 'No bids yet', inline: true }
+      { name: 'Current Bid', value: `${currentBid} ${data.currency}`, inline: true },
+      { name: 'Min Increment', value: `${minIncrement} ${data.currency}`, inline: true },
+      {
+        name: 'Highest Bidder',
+        value: highestBidder ? `<@${highestBidder}>` : 'No bids yet',
+        inline: true
+      }
     )
     .setFooter({ text: 'Auctioneer System' })
     .setTimestamp();
