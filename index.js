@@ -45,8 +45,8 @@ const AUTOBID_ROLE_ID = '1461781794385952941';
 /* =========================
    STORAGE
 ========================= */
-const auctionDrafts = new Map();   // userId -> draft
-const activeAuctions = new Map();  // auctionId -> auction data
+const auctionDrafts = new Map();
+const activeAuctions = new Map();
 
 /* =========================
    COMMAND
@@ -185,7 +185,13 @@ client.on('interactionCreate', async interaction => {
 
       await interaction.deferUpdate();
 
-      auction.currentBid += auction.minIncrement;
+      if (!auction.hasBids) {
+        auction.currentBid = auction.initialBid;
+        auction.hasBids = true;
+      } else {
+        auction.currentBid += auction.minIncrement;
+      }
+
       auction.highestBidderId = interaction.user.id;
 
       await interaction.channel.send(
@@ -193,7 +199,7 @@ client.on('interactionCreate', async interaction => {
       );
 
       scheduleAutoBid(auction, interaction.user.id);
-      await repostAuction(await fetchAuctionMessage(auction), auction);
+      await repostAuction(auction);
     }
 
     /* ===== CUSTOM BID ===== */
@@ -248,13 +254,19 @@ client.on('interactionCreate', async interaction => {
     const auction = activeAuctions.get(auctionId);
 
     const amount = Number(interaction.fields.getTextInputValue('amount'));
-    if (isNaN(amount) || amount < auction.currentBid + auction.minIncrement) {
+    if (isNaN(amount)) {
       return interaction.reply({ content: '❌ Invalid bid.', ephemeral: true });
     }
 
     await interaction.deferReply({ ephemeral: true });
 
-    auction.currentBid = amount;
+    if (!auction.hasBids) {
+      auction.currentBid = amount;
+      auction.hasBids = true;
+    } else {
+      auction.currentBid = amount;
+    }
+
     auction.highestBidderId = interaction.user.id;
 
     await interaction.channel.send(
@@ -262,7 +274,7 @@ client.on('interactionCreate', async interaction => {
     );
 
     scheduleAutoBid(auction, interaction.user.id);
-    await repostAuction(await fetchAuctionMessage(auction), auction);
+    await repostAuction(auction);
 
     await interaction.deleteReply();
   }
@@ -279,6 +291,19 @@ client.on('interactionCreate', async interaction => {
     }
 
     auction.autoBids.set(interaction.user.id, max);
+
+    // AutoBid assume leilão vazio
+    if (!auction.hasBids) {
+      auction.currentBid = auction.initialBid;
+      auction.highestBidderId = interaction.user.id;
+      auction.hasBids = true;
+
+      await interaction.channel.send(
+        `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
+      );
+
+      await repostAuction(auction);
+    }
 
     return interaction.reply({
       content: `✅ AutoBid enabled up to **${max} ${auction.currency}**`,
@@ -325,11 +350,14 @@ client.on('messageCreate', async message => {
     channelId: auctionMessage.channel.id,
     sellerId: draft.seller.id,
     currency: draft.currency,
+    initialBid: draft.bid,
     minIncrement: draft.increment,
     currentBid: draft.bid,
     highestBidderId: null,
+    hasBids: false,
     autoBids: new Map(),
     autoBidTimeout: null,
+    isUpdating: false,
     images: files,
     item: draft.item,
     description: draft.description
@@ -349,63 +377,44 @@ function scheduleAutoBid(auction, lastBidderId) {
 
     auction.autoBidTimeout = null;
 
-    const before = auction.currentBid;
-    resolveAutoBids(auction, lastBidderId);
-
-    if (auction.currentBid === before) return;
-
-    const channel = await client.channels.fetch(auction.channelId);
-
-    await channel.send(
-      `<@${auction.highestBidderId}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
-    );
-
-    const msg = await channel.messages.fetch(auction.messageId);
-    await repostAuction(msg, auction);
-
-  }, AUTO_BID_DELAY);
-}
-
-function resolveAutoBids(auction, lastBidderId) {
-
-  let updated = true;
-
-  while (updated) {
-    updated = false;
-
+    // escolhe o melhor autobid válido (exceto quem deu o último lance)
     let bestUser = null;
     let bestLimit = 0;
 
     for (const [userId, limit] of auction.autoBids.entries()) {
-
       if (userId === lastBidderId) continue;
-
-      if (limit > bestLimit && limit > auction.currentBid) {
+      if (limit > auction.currentBid && limit > bestLimit) {
         bestLimit = limit;
         bestUser = userId;
       }
     }
 
-    if (!bestUser) break;
+    if (!bestUser) return;
 
-    const nextBid = auction.currentBid + auction.minIncrement;
-    if (nextBid <= bestLimit) {
-      auction.currentBid = nextBid;
-      auction.highestBidderId = bestUser;
-      updated = true;
-    }
-  }
+    const nextBid = auction.hasBids
+      ? auction.currentBid + auction.minIncrement
+      : auction.initialBid;
+
+    if (nextBid > bestLimit) return;
+
+    auction.currentBid = nextBid;
+    auction.highestBidderId = bestUser;
+    auction.hasBids = true;
+
+    const channel = await client.channels.fetch(auction.channelId);
+    await channel.send(
+      `<@${bestUser}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
+    );
+
+    await repostAuction(auction);
+
+  }, AUTO_BID_DELAY);
 }
 
 /* =========================
    HELPERS
 ========================= */
-async function fetchAuctionMessage(auction) {
-  const channel = await client.channels.fetch(auction.channelId);
-  return channel.messages.fetch(auction.messageId);
-}
-
-function buildAuctionEmbed(data, highestBidder) {
+function buildAuctionEmbed(data) {
 
   const currentBid = data.currentBid ?? data.bid;
   const minIncrement = data.minIncrement ?? data.increment;
@@ -419,7 +428,7 @@ function buildAuctionEmbed(data, highestBidder) {
       { name: 'Min Increment', value: `${minIncrement} ${data.currency}`, inline: true },
       {
         name: 'Highest Bidder',
-        value: highestBidder ? `<@${highestBidder}>` : 'No bids yet',
+        value: data.highestBidderId ? `<@${data.highestBidderId}>` : 'No bids yet',
         inline: true
       }
     )
@@ -435,19 +444,29 @@ function buildAuctionButtons(auctionId) {
   );
 }
 
-async function repostAuction(oldMessage, auction) {
-  await oldMessage.delete().catch(() => null);
+async function repostAuction(auction) {
 
-  const embed = buildAuctionEmbed(auction, auction.highestBidderId);
-  const buttons = buildAuctionButtons(auction.auctionId);
+  if (auction.isUpdating) return;
+  auction.isUpdating = true;
 
-  const newMsg = await oldMessage.channel.send({
-    files: auction.images,
-    embeds: [embed],
-    components: [buttons]
-  });
+  try {
+    const channel = await client.channels.fetch(auction.channelId);
+    const oldMessage = await channel.messages.fetch(auction.messageId).catch(() => null);
+    if (oldMessage) await oldMessage.delete().catch(() => null);
 
-  auction.messageId = newMsg.id;
+    const embed = buildAuctionEmbed(auction);
+    const buttons = buildAuctionButtons(auction.auctionId);
+
+    const newMsg = await channel.send({
+      files: auction.images,
+      embeds: [embed],
+      components: [buttons]
+    });
+
+    auction.messageId = newMsg.id;
+  } finally {
+    auction.isUpdating = false;
+  }
 }
 
 /* =========================
