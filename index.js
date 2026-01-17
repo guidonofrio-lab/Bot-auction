@@ -20,6 +20,7 @@ const {
    CONFIG
 ========================= */
 const AUTO_BID_DELAY = 15000;
+const SNIPER_EXTENSION = 5 * 60 * 1000; // 5 minutos em ms
 
 /* =========================
    CLIENT
@@ -163,6 +164,13 @@ client.on('interactionCreate', async interaction => {
     const draft = auctionDrafts.get(interaction.user.id);
     if (!draft) return;
 
+    const durationHours = Number(interaction.values[0]);
+    if (![12, 24, 36, 48].includes(durationHours)) {
+      return interaction.reply({ content: '❌ Invalid duration.', ephemeral: true });
+    }
+
+    draft.duration = durationHours;
+
     await interaction.update({
       content: '📸 Send auction image(s) now (60 seconds)',
       components: [],
@@ -204,6 +212,7 @@ client.on('interactionCreate', async interaction => {
         `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
       );
 
+      checkAntiSniper(auction);
       scheduleAutoBid(auction, interaction.user.id);
       await repostAuction(auction);
     }
@@ -279,6 +288,7 @@ client.on('interactionCreate', async interaction => {
       `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
     );
 
+    checkAntiSniper(auction);
     scheduleAutoBid(auction, interaction.user.id);
     await repostAuction(auction);
 
@@ -313,6 +323,7 @@ client.on('interactionCreate', async interaction => {
         `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
       );
 
+      checkAntiSniper(auction);
       await repostAuction(auction);
     }
 
@@ -355,6 +366,9 @@ client.on('messageCreate', async message => {
     components: [buttons]
   });
 
+  const endTime = Date.now() + (draft.duration * 60 * 60 * 1000);
+  const endTimeout = setTimeout(() => endAuction(auctionId), draft.duration * 60 * 60 * 1000);
+
   activeAuctions.set(auctionId, {
     auctionId,
     messageId: auctionMessage.id,
@@ -371,7 +385,10 @@ client.on('messageCreate', async message => {
     isUpdating: false,
     images: files,
     item: draft.item,
-    description: draft.description
+    description: draft.description,
+    duration: draft.duration,
+    endTime,
+    endTimeout
   });
 
   auctionDrafts.delete(message.author.id);
@@ -416,6 +433,7 @@ function scheduleAutoBid(auction, lastBidderId) {
       `<@${bestUser}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
     );
 
+    checkAntiSniper(auction);
     await repostAuction(auction);
 
     // 🔁 agenda próximo ciclo para outros autobids
@@ -435,7 +453,7 @@ function buildAuctionEmbed(data) {
   return new EmbedBuilder()
     .setTitle(data.item)
     .setDescription(data.description)
-    .setColor(0x8000FF)  // Mudança: Cor alterada para #8000FF
+    .setColor(0x8000FF)
     .addFields(
       { name: 'Current Bid', value: `${currentBid} ${data.currency}`, inline: true },
       { name: 'Min Increment', value: `${minIncrement} ${data.currency}`, inline: true },
@@ -480,6 +498,30 @@ async function repostAuction(auction) {
   } finally {
     auction.isUpdating = false;
   }
+}
+
+function checkAntiSniper(auction) {
+  const timeRemaining = auction.endTime - Date.now();
+  if (timeRemaining <= SNIPER_EXTENSION) {
+    auction.endTime += SNIPER_EXTENSION;
+    clearTimeout(auction.endTimeout);
+    auction.endTimeout = setTimeout(() => endAuction(auction.auctionId), auction.endTime - Date.now());
+  }
+}
+
+async function endAuction(auctionId) {
+  const auction = activeAuctions.get(auctionId);
+  if (!auction) return;
+
+  const channel = await client.channels.fetch(auction.channelId);
+  if (auction.hasBids) {
+    await channel.send(`🏁 Auction ended! Winner: <@${auction.highestBidderId}> with **${auction.currentBid} ${auction.currency}**.`);
+  } else {
+    await channel.send('🏁 Auction ended with no bids.');
+  }
+
+  // Remove o leilão ativo (mas a mensagem permanece)
+  activeAuctions.delete(auctionId);
 }
 
 /* =========================
