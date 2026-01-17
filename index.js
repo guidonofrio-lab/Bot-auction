@@ -16,9 +16,9 @@ const {
   ButtonStyle
 } = require('discord.js');
 
-// ======================
-// CLIENT
-// ======================
+/* =========================
+   CLIENT
+========================= */
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -28,23 +28,23 @@ const client = new Client({
   ]
 });
 
-// ======================
-// ENV
-// ======================
+/* =========================
+   ENV
+========================= */
 const TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
 const AUCTION_ROLE_ID = '1461781456320725156';
 
-// ======================
-// SLASH COMMAND
-// ======================
+/* =========================
+   COMMAND
+========================= */
 const auctionCommand = new SlashCommandBuilder()
   .setName('auction')
   .setDescription('Create a new auction');
 
-// ======================
-// REGISTER COMMANDS
-// ======================
+/* =========================
+   REGISTER COMMANDS
+========================= */
 async function registerCommands() {
   const rest = new REST({ version: '10' }).setToken(TOKEN);
   await rest.put(
@@ -53,25 +53,25 @@ async function registerCommands() {
   );
 }
 
-// ======================
-// READY
-// ======================
+/* =========================
+   READY
+========================= */
 client.once('ready', async () => {
   console.log(`Auctioneer ONLINE as ${client.user.tag}`);
   await registerCommands();
 });
 
-// ======================
-// STORAGE
-// ======================
+/* =========================
+   STORAGE
+========================= */
 const auctionDrafts = new Map();
 
-// ======================
-// INTERACTIONS
-// ======================
+/* =========================
+   INTERACTIONS
+========================= */
 client.on('interactionCreate', async interaction => {
 
-  // /auction
+  /* /auction */
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
 
     if (!interaction.member.roles.cache.has(AUCTION_ROLE_ID)) {
@@ -99,7 +99,10 @@ client.on('interactionCreate', async interaction => {
           new TextInputBuilder()
             .setCustomId(id)
             .setLabel(label)
-            .setStyle(id === 'description' ? TextInputStyle.Paragraph : TextInputStyle.Short)
+            .setStyle(id === 'description'
+              ? TextInputStyle.Paragraph
+              : TextInputStyle.Short
+            )
             .setRequired(true)
         )
       );
@@ -108,7 +111,7 @@ client.on('interactionCreate', async interaction => {
     await interaction.showModal(modal);
   }
 
-  // MODAL SUBMIT
+  /* MODAL SUBMIT */
   if (interaction.isModalSubmit() && interaction.customId === 'auction_modal') {
 
     const bid = interaction.fields.getTextInputValue('bid');
@@ -133,7 +136,7 @@ client.on('interactionCreate', async interaction => {
       duration: null,
       timeout: null,
       published: false,
-      interaction // guarda a interação ativa
+      interaction // guarda a interaction ativa
     });
 
     const durationMenu = new StringSelectMenuBuilder()
@@ -153,7 +156,7 @@ client.on('interactionCreate', async interaction => {
     });
   }
 
-  // DURATION SELECT
+  /* DURATION SELECT */
   if (interaction.isStringSelectMenu() && interaction.customId === 'auction_duration') {
 
     const draft = auctionDrafts.get(interaction.user.id);
@@ -161,14 +164,12 @@ client.on('interactionCreate', async interaction => {
 
     draft.duration = Number(interaction.values[0]);
 
-    // EDITA A MESMA MENSAGEM
     await interaction.update({
       content: '📸 **Send auction image now (60 seconds)**',
       components: [],
       ephemeral: true
     });
 
-    // TIMER
     const timeout = setTimeout(async () => {
       if (!draft.published) {
         auctionDrafts.delete(interaction.user.id);
@@ -186,9 +187,9 @@ client.on('interactionCreate', async interaction => {
   }
 });
 
-// ======================
-// IMAGE HANDLER
-// ======================
+/* =========================
+   IMAGE HANDLER
+========================= */
 client.on('messageCreate', async message => {
   if (message.author.bot) return;
 
@@ -197,30 +198,29 @@ client.on('messageCreate', async message => {
   if (message.channel.id !== draft.channel.id) return;
   if (message.attachments.size === 0) return;
 
-  const att = [...message.attachments.values()][0];
-  const name = (att.name || '').toLowerCase();
+  const attachment = [...message.attachments.values()][0];
+  const name = (attachment.name || '').toLowerCase();
 
   if (!name.match(/\.(png|jpg|jpeg|webp|gif)$/)) return;
 
-  // cancela timeout
+  // cancelar timeout
   if (draft.timeout) clearTimeout(draft.timeout);
   draft.published = true;
 
-  // apaga mensagem do usuário
+  // apagar mensagem do usuário
   await message.delete().catch(() => null);
 
-  // remove mensagem ephemeral
+  // apagar mensagem ephemeral
   await draft.interaction.deleteReply().catch(() => null);
 
-  // espera CDN
-  await new Promise(r => setTimeout(r, 500));
+  // aguardar CDN (CRÍTICO PARA MOBILE)
+  await new Promise(r => setTimeout(r, 800));
 
-  // EMBED
   const embed = new EmbedBuilder()
     .setTitle(draft.item)
     .setDescription(draft.description)
     .setColor(0x00b0f4)
-    .setImage(att.proxyURL)
+    .setImage(attachment.url) // ✅ URL NORMAL (funciona em mobile)
     .addFields(
       { name: 'Seller', value: `<@${draft.seller.id}>`, inline: true },
       { name: 'Starting Bid', value: `${draft.bid} ${draft.currency}`, inline: true },
@@ -251,7 +251,7 @@ client.on('messageCreate', async message => {
   auctionDrafts.delete(message.author.id);
 });
 
-// ======================
-// LOGIN
-// ======================
+/* =========================
+   LOGIN
+========================= */
 client.login(TOKEN);
