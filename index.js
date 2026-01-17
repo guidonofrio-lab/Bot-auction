@@ -77,7 +77,26 @@ client.once('ready', async () => {
 /* =========================
    INTERACTIONS
 ========================= */
-client.on('interactionCreate', async interaction => {
+client.on('messageCreate', async message => {
+  if (message.author.bot) return;
+
+  const draft = auctionDrafts.get(message.author.id);
+  if (!draft || message.channel.id !== draft.channel.id || message.attachments.size === 0) return;
+
+  // 🚫 TRAVA: apenas 1 leilão ativo por canal
+  const alreadyActive = [...activeAuctions.values()]
+    .some(a => a.channelId === draft.channel.id);
+
+  if (alreadyActive) {
+    await message.channel.send(
+      '❌ There is already an active auction in this channel. Please wait for it to finish.'
+    );
+
+    if (draft.timeout) clearTimeout(draft.timeout);
+    auctionDrafts.delete(message.author.id);
+
+    return;
+  }
 
   /* ========= /auction ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
