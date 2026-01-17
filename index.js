@@ -195,7 +195,7 @@ client.on('interactionCreate', async interaction => {
       auction.highestBidderId = interaction.user.id;
 
       await interaction.channel.send(
-        `<@${auction.highestBidderId}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
+        `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
       );
 
       scheduleAutoBid(auction, interaction.user.id);
@@ -270,7 +270,7 @@ client.on('interactionCreate', async interaction => {
     auction.highestBidderId = interaction.user.id;
 
     await interaction.channel.send(
-      `<@${auction.highestBidderId}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
+      `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
     );
 
     scheduleAutoBid(auction, interaction.user.id);
@@ -292,7 +292,12 @@ client.on('interactionCreate', async interaction => {
 
     auction.autoBids.set(interaction.user.id, max);
 
-    // AutoBid assume leilão vazio
+    // Se leilão já tem lances e o usuário não é o líder, reage com delay
+    if (auction.hasBids && auction.highestBidderId !== interaction.user.id) {
+      scheduleAutoBid(auction, auction.highestBidderId);
+    }
+
+    // Se leilão vazio, assume imediatamente
     if (!auction.hasBids) {
       auction.currentBid = auction.initialBid;
       auction.highestBidderId = interaction.user.id;
@@ -335,7 +340,7 @@ client.on('messageCreate', async message => {
 
   const auctionId = `auction_${Date.now()}`;
 
-  const embed = buildAuctionEmbed(draft, null);
+  const embed = buildAuctionEmbed(draft);
   const buttons = buildAuctionButtons(auctionId);
 
   const auctionMessage = await draft.channel.send({
@@ -377,7 +382,6 @@ function scheduleAutoBid(auction, lastBidderId) {
 
     auction.autoBidTimeout = null;
 
-    // escolhe o melhor autobid válido (exceto quem deu o último lance)
     let bestUser = null;
     let bestLimit = 0;
 
