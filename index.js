@@ -82,21 +82,8 @@ client.on('interactionCreate', async interaction => {
   /* ========= /auction ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
 
-    const channelHasAuction = [...activeAuctions.values()]
-      .some(a => a.channelId === interaction.channel.id);
-
-    if (channelHasAuction) {
-      return interaction.reply({
-        content: '❌ There is already an active auction in this channel.',
-        ephemeral: true
-      });
-    }
-
     if (!interaction.member.roles.cache.has(AUCTION_ROLE_ID)) {
-      return interaction.reply({
-        content: '❌ You must have the Auction Member role.',
-        ephemeral: true
-      });
+      return interaction.reply({ content: '❌ You must have the Auction Member role.', ephemeral: true });
     }
 
     const modal = new ModalBuilder()
@@ -115,10 +102,7 @@ client.on('interactionCreate', async interaction => {
           new TextInputBuilder()
             .setCustomId(id)
             .setLabel(label)
-            .setStyle(id === 'description'
-              ? TextInputStyle.Paragraph
-              : TextInputStyle.Short
-            )
+            .setStyle(id === 'description' ? TextInputStyle.Paragraph : TextInputStyle.Short)
             .setRequired(true)
         )
       );
@@ -127,7 +111,7 @@ client.on('interactionCreate', async interaction => {
     return interaction.showModal(modal);
   }
 
-  /* ========= AUCTION MODAL ========= */
+  /* ========= MODAL SUBMIT ========= */
   if (interaction.isModalSubmit() && interaction.customId === 'auction_modal') {
 
     const bid = Number(interaction.fields.getTextInputValue('bid'));
@@ -135,10 +119,7 @@ client.on('interactionCreate', async interaction => {
     const currency = interaction.fields.getTextInputValue('currency');
 
     if (isNaN(bid) || isNaN(inc) || /\d/.test(currency)) {
-      return interaction.reply({
-        content: '❌ Invalid values.',
-        ephemeral: true
-      });
+      return interaction.reply({ content: '❌ Invalid values.', ephemeral: true });
     }
 
     auctionDrafts.set(interaction.user.id, {
@@ -182,41 +163,108 @@ client.on('interactionCreate', async interaction => {
       ephemeral: true
     });
 
-    draft.timeout = setTimeout(() => {
-      auctionDrafts.delete(interaction.user.id);
-    }, 60000);
+    draft.timeout = setTimeout(() => auctionDrafts.delete(interaction.user.id), 60000);
   }
 
-  /* ========= BUTTONS ========= */
-  if (!interaction.isButton()) return;
+  /* ========= BID BUTTONS ========= */
+  if (interaction.isButton()) {
 
-  const [action, auctionId] = interaction.customId.split(':');
-  const auction = activeAuctions.get(auctionId);
+    const [action, auctionId] = interaction.customId.split(':');
+    const auction = activeAuctions.get(auctionId);
 
-  if (!auction) {
-    return interaction.reply({
-      content: '❌ Auction inactive.',
-      ephemeral: true
-    });
+    if (!auction) {
+      return interaction.reply({ content: '❌ Auction inactive.', ephemeral: true });
+    }
+
+    if (interaction.user.id === auction.sellerId) {
+      return interaction.reply({ content: '❌ Seller cannot bid.', ephemeral: true });
+    }
+
+    /* ===== BID MIN ===== */
+    if (action === 'bid_min') {
+
+      await interaction.deferUpdate();
+
+      if (!auction.hasBids) {
+        auction.currentBid = auction.initialBid;
+        auction.hasBids = true;
+      } else {
+        auction.currentBid += auction.minIncrement;
+      }
+
+      auction.highestBidderId = interaction.user.id;
+
+      await interaction.channel.send(
+        `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
+      );
+
+      scheduleAutoBid(auction, interaction.user.id);
+      await repostAuction(auction);
+    }
+
+    /* ===== CUSTOM BID ===== */
+    if (action === 'bid_custom') {
+
+      const modal = new ModalBuilder()
+        .setCustomId(`custom_bid:${auctionId}`)
+        .setTitle('Custom Bid');
+
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('amount')
+            .setLabel('Bid amount (numbers only)')
+            .setStyle(TextInputStyle.Short)
+            .setRequired(true)
+        )
+      );
+
+      return interaction.showModal(modal);
+    }
+
+    /* ===== AUTOBID ===== */
+    if (action === 'bid_auto') {
+
+      if (!interaction.member.roles.cache.has(AUTOBID_ROLE_ID)) {
+        return interaction.reply({ content: '❌ AutoBid is a premium feature.', ephemeral: true });
+      }
+
+      const modal = new ModalBuilder()
+        .setCustomId(`auto_bid:${auctionId}`)
+        .setTitle('Set Auto-Bid');
+
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId('max')
+            .setLabel('Maximum bid limit (numbers only)')
+            .setStyle(TextInputStyle.Short)
+            .setRequired(true)
+        )
+      );
+
+      return interaction.showModal(modal);
+    }
   }
 
-  if (interaction.user.id === auction.sellerId) {
-    return interaction.reply({
-      content: '❌ Seller cannot bid.',
-      ephemeral: true
-    });
-  }
+  /* ========= CUSTOM BID MODAL ========= */
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('custom_bid:')) {
 
-  /* ===== BID MIN ===== */
-  if (action === 'bid_min') {
+    const auctionId = interaction.customId.split(':')[1];
+    const auction = activeAuctions.get(auctionId);
 
-    await interaction.deferUpdate();
+    const amount = Number(interaction.fields.getTextInputValue('amount'));
+    if (isNaN(amount)) {
+      return interaction.reply({ content: '❌ Invalid bid.', ephemeral: true });
+    }
+
+    await interaction.deferReply({ ephemeral: true });
 
     if (!auction.hasBids) {
-      auction.currentBid = auction.initialBid;
+      auction.currentBid = amount;
       auction.hasBids = true;
     } else {
-      auction.currentBid += auction.minIncrement;
+      auction.currentBid = amount;
     }
 
     auction.highestBidderId = interaction.user.id;
@@ -227,77 +275,56 @@ client.on('interactionCreate', async interaction => {
 
     scheduleAutoBid(auction, interaction.user.id);
     await repostAuction(auction);
+
+    await interaction.deleteReply();
   }
 
-  /* ===== CUSTOM BID ===== */
-  if (action === 'bid_custom') {
+  /* ========= AUTOBID MODAL ========= */
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('auto_bid:')) {
 
-    const modal = new ModalBuilder()
-      .setCustomId(`custom_bid:${auctionId}`)
-      .setTitle('Custom Bid');
+    const auctionId = interaction.customId.split(':')[1];
+    const auction = activeAuctions.get(auctionId);
 
-    modal.addComponents(
-      new ActionRowBuilder().addComponents(
-        new TextInputBuilder()
-          .setCustomId('amount')
-          .setLabel('Bid amount (numbers only)')
-          .setStyle(TextInputStyle.Short)
-          .setRequired(true)
-      )
-    );
-
-    return interaction.showModal(modal);
-  }
-
-  /* ===== AUTOBID (CORRIGIDO) ===== */
-  if (action === 'bid_auto') {
-
-    if (!interaction.member.roles.cache.has(AUTOBID_ROLE_ID)) {
-      return interaction.reply({
-        content: '❌ AutoBid is a premium feature.',
-        ephemeral: true
-      });
+    const max = Number(interaction.fields.getTextInputValue('max'));
+    if (isNaN(max) || max <= auction.currentBid) {
+      return interaction.reply({ content: '❌ Max bid must be higher than current bid.', ephemeral: true });
     }
 
-    const modal = new ModalBuilder()
-      .setCustomId(`auto_bid:${auctionId}`)
-      .setTitle('Set Auto-Bid');
+    auction.autoBids.set(interaction.user.id, max);
 
-    modal.addComponents(
-      new ActionRowBuilder().addComponents(
-        new TextInputBuilder()
-          .setCustomId('max')
-          .setLabel('Maximum bid limit (numbers only)')
-          .setStyle(TextInputStyle.Short)
-          .setRequired(true)
-      )
-    );
+    // se já tem lances e não é o líder, agenda reação
+    if (auction.hasBids && auction.highestBidderId !== interaction.user.id) {
+      scheduleAutoBid(auction, auction.highestBidderId);
+    }
 
-    return interaction.showModal(modal);
+    // se leilão vazio, assume imediatamente
+    if (!auction.hasBids) {
+      auction.currentBid = auction.initialBid;
+      auction.highestBidderId = interaction.user.id;
+      auction.hasBids = true;
+
+      await interaction.channel.send(
+        `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
+      );
+
+      await repostAuction(auction);
+    }
+
+    return interaction.reply({
+      content: `✅ AutoBid enabled up to **${max} ${auction.currency}**`,
+      ephemeral: true
+    });
   }
 });
 
 /* =========================
-   IMAGE HANDLER (TRAVA)
+   IMAGE HANDLER
 ========================= */
 client.on('messageCreate', async message => {
   if (message.author.bot) return;
 
   const draft = auctionDrafts.get(message.author.id);
   if (!draft || message.channel.id !== draft.channel.id || message.attachments.size === 0) return;
-
-  const alreadyActive = [...activeAuctions.values()]
-    .some(a => a.channelId === draft.channel.id);
-
-  if (alreadyActive) {
-    await message.author.send(
-      '❌ There is already an active auction in this channel.'
-    ).catch(() => null);
-
-    if (draft.timeout) clearTimeout(draft.timeout);
-    auctionDrafts.delete(message.author.id);
-    return;
-  }
 
   if (draft.timeout) clearTimeout(draft.timeout);
 
@@ -384,6 +411,8 @@ function scheduleAutoBid(auction, lastBidderId) {
     );
 
     await repostAuction(auction);
+
+    // 🔁 agenda próximo ciclo para outros autobids
     scheduleAutoBid(auction, bestUser);
 
   }, AUTO_BID_DELAY);
@@ -394,18 +423,19 @@ function scheduleAutoBid(auction, lastBidderId) {
 ========================= */
 function buildAuctionEmbed(data) {
 
+  const currentBid = data.currentBid ?? data.bid;
+  const minIncrement = data.minIncrement ?? data.increment;
+
   return new EmbedBuilder()
     .setTitle(data.item)
     .setDescription(data.description)
     .setColor(0x00b0f4)
     .addFields(
-      { name: 'Current Bid', value: `${data.currentBid} ${data.currency}`, inline: true },
-      { name: 'Min Increment', value: `${data.minIncrement} ${data.currency}`, inline: true },
+      { name: 'Current Bid', value: `${currentBid} ${data.currency}`, inline: true },
+      { name: 'Min Increment', value: `${minIncrement} ${data.currency}`, inline: true },
       {
         name: 'Highest Bidder',
-        value: data.highestBidderId
-          ? `<@${data.highestBidderId}>`
-          : 'No bids yet',
+        value: data.highestBidderId ? `<@${data.highestBidderId}>` : 'No bids yet',
         inline: true
       }
     )
@@ -415,18 +445,9 @@ function buildAuctionEmbed(data) {
 
 function buildAuctionButtons(auctionId) {
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`bid_min:${auctionId}`)
-      .setLabel('Bid Min Increment')
-      .setStyle(ButtonStyle.Success),
-    new ButtonBuilder()
-      .setCustomId(`bid_custom:${auctionId}`)
-      .setLabel('Custom Bid')
-      .setStyle(ButtonStyle.Primary),
-    new ButtonBuilder()
-      .setCustomId(`bid_auto:${auctionId}`)
-      .setLabel('Set Auto-Bid')
-      .setStyle(ButtonStyle.Danger)
+    new ButtonBuilder().setCustomId(`bid_min:${auctionId}`).setLabel('Bid Min Increment').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`bid_custom:${auctionId}`).setLabel('Custom Bid').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`bid_auto:${auctionId}`).setLabel('Set Auto-Bid').setStyle(ButtonStyle.Danger)
   );
 }
 
