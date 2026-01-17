@@ -38,8 +38,8 @@ const AUCTION_ROLE_ID = '1461781456320725156';
 /* =========================
    STORAGE
 ========================= */
-const auctionDrafts = new Map();   // criação
-const activeAuctions = new Map();  // leilões ativos
+const auctionDrafts = new Map();     // userId -> draft
+const activeAuctions = new Map();    // auctionId -> auction data
 
 /* =========================
    COMMAND
@@ -76,10 +76,7 @@ client.on('interactionCreate', async interaction => {
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
 
     if (!interaction.member.roles.cache.has(AUCTION_ROLE_ID)) {
-      return interaction.reply({
-        content: '❌ You must have the Auction Member role.',
-        ephemeral: true
-      });
+      return interaction.reply({ content: '❌ You must have the Auction Member role.', ephemeral: true });
     }
 
     const modal = new ModalBuilder()
@@ -98,10 +95,7 @@ client.on('interactionCreate', async interaction => {
           new TextInputBuilder()
             .setCustomId(id)
             .setLabel(label)
-            .setStyle(id === 'description'
-              ? TextInputStyle.Paragraph
-              : TextInputStyle.Short
-            )
+            .setStyle(id === 'description' ? TextInputStyle.Paragraph : TextInputStyle.Short)
             .setRequired(true)
         )
       );
@@ -118,10 +112,7 @@ client.on('interactionCreate', async interaction => {
     const currency = interaction.fields.getTextInputValue('currency');
 
     if (isNaN(bid) || isNaN(inc) || /\d/.test(currency)) {
-      return interaction.reply({
-        content: '❌ Invalid values.',
-        ephemeral: true
-      });
+      return interaction.reply({ content: '❌ Invalid values.', ephemeral: true });
     }
 
     auctionDrafts.set(interaction.user.id, {
@@ -171,9 +162,7 @@ client.on('interactionCreate', async interaction => {
     draft.timeout = setTimeout(async () => {
       auctionDrafts.delete(interaction.user.id);
       try {
-        await interaction.editReply({
-          content: '❌ Auction canceled (no images).'
-        });
+        await interaction.editReply({ content: '❌ Auction canceled (no images).' });
       } catch {}
     }, 60000);
   }
@@ -181,8 +170,12 @@ client.on('interactionCreate', async interaction => {
   /* ========= BID BUTTONS ========= */
   if (interaction.isButton()) {
 
-    const auction = activeAuctions.get(interaction.message.id);
-    if (!auction) return interaction.reply({ content: '❌ Auction inactive.', ephemeral: true });
+    const [action, auctionId] = interaction.customId.split(':');
+    const auction = activeAuctions.get(auctionId);
+
+    if (!auction) {
+      return interaction.reply({ content: '❌ Auction inactive.', ephemeral: true });
+    }
 
     if (interaction.user.id === auction.sellerId) {
       return interaction.reply({ content: '❌ Seller cannot bid.', ephemeral: true });
@@ -192,7 +185,7 @@ client.on('interactionCreate', async interaction => {
     await interaction.deferUpdate();
 
     /* BID MIN */
-    if (interaction.customId === 'bid_min') {
+    if (action === 'bid_min') {
 
       auction.currentBid += auction.minIncrement;
       auction.highestBidderId = interaction.user.id;
@@ -202,16 +195,16 @@ client.on('interactionCreate', async interaction => {
       );
 
       const channel = await client.channels.fetch(auction.channelId);
-      const currentMessage = await channel.messages.fetch(auction.messageId);
+      const message = await channel.messages.fetch(auction.messageId);
 
-      await repostAuction(currentMessage, auction);
+      await repostAuction(message, auction);
     }
 
     /* CUSTOM BID */
-    if (interaction.customId === 'bid_custom') {
+    if (action === 'bid_custom') {
 
       const modal = new ModalBuilder()
-        .setCustomId(`custom_bid_${interaction.message.id}`)
+        .setCustomId(`custom_bid:${auctionId}`)
         .setTitle('Custom Bid');
 
       modal.addComponents(
@@ -229,10 +222,10 @@ client.on('interactionCreate', async interaction => {
   }
 
   /* ========= CUSTOM BID MODAL ========= */
-  if (interaction.isModalSubmit() && interaction.customId.startsWith('custom_bid_')) {
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('custom_bid:')) {
 
-    const messageId = interaction.customId.replace('custom_bid_', '');
-    const auction = activeAuctions.get(messageId);
+    const auctionId = interaction.customId.split(':')[1];
+    const auction = activeAuctions.get(auctionId);
     if (!auction) return interaction.reply({ content: '❌ Auction inactive.', ephemeral: true });
 
     const amount = Number(interaction.fields.getTextInputValue('amount'));
@@ -255,9 +248,9 @@ client.on('interactionCreate', async interaction => {
     );
 
     const channel = await client.channels.fetch(auction.channelId);
-    const currentMessage = await channel.messages.fetch(auction.messageId);
+    const message = await channel.messages.fetch(auction.messageId);
 
-    await repostAuction(currentMessage, auction);
+    await repostAuction(message, auction);
     await interaction.deleteReply();
   }
 });
@@ -269,9 +262,7 @@ client.on('messageCreate', async message => {
   if (message.author.bot) return;
 
   const draft = auctionDrafts.get(message.author.id);
-  if (!draft) return;
-  if (message.channel.id !== draft.channel.id) return;
-  if (message.attachments.size === 0) return;
+  if (!draft || message.channel.id !== draft.channel.id || message.attachments.size === 0) return;
 
   if (draft.timeout) clearTimeout(draft.timeout);
 
@@ -285,8 +276,10 @@ client.on('messageCreate', async message => {
   await message.delete().catch(() => null);
   await draft.interaction.deleteReply().catch(() => null);
 
+  const auctionId = `auction_${Date.now()}`;
+
   const embed = buildAuctionEmbed(draft, null);
-  const buttons = buildAuctionButtons();
+  const buttons = buildAuctionButtons(auctionId);
 
   const auctionMessage = await draft.channel.send({
     files,
@@ -294,7 +287,8 @@ client.on('messageCreate', async message => {
     components: [buttons]
   });
 
-  activeAuctions.set(auctionMessage.id, {
+  activeAuctions.set(auctionId, {
+    auctionId,
     messageId: auctionMessage.id,
     channelId: auctionMessage.channel.id,
     sellerId: draft.seller.id,
@@ -302,7 +296,9 @@ client.on('messageCreate', async message => {
     minIncrement: draft.increment,
     currentBid: draft.bid,
     highestBidderId: null,
-    images: files
+    images: files,
+    item: draft.item,
+    description: draft.description
   });
 
   auctionDrafts.delete(message.author.id);
@@ -329,11 +325,11 @@ function buildAuctionEmbed(data, highestBidder) {
     .setTimestamp();
 }
 
-function buildAuctionButtons() {
+function buildAuctionButtons(auctionId) {
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('bid_min').setLabel('Bid Min Increment').setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId('bid_custom').setLabel('Custom Bid').setStyle(ButtonStyle.Primary),
-    new ButtonBuilder().setCustomId('bid_auto').setLabel('Set Auto-Bid').setStyle(ButtonStyle.Danger)
+    new ButtonBuilder().setCustomId(`bid_min:${auctionId}`).setLabel('Bid Min Increment').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`bid_custom:${auctionId}`).setLabel('Custom Bid').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`bid_auto:${auctionId}`).setLabel('Set Auto-Bid').setStyle(ButtonStyle.Danger)
   );
 }
 
@@ -341,7 +337,7 @@ async function repostAuction(oldMessage, auction) {
   const channel = oldMessage.channel;
 
   const embed = buildAuctionEmbed(auction, auction.highestBidderId);
-  const buttons = buildAuctionButtons();
+  const buttons = buildAuctionButtons(auction.auctionId);
 
   await oldMessage.delete().catch(() => null);
 
@@ -351,11 +347,7 @@ async function repostAuction(oldMessage, auction) {
     components: [buttons]
   });
 
-  activeAuctions.delete(oldMessage.id);
-  activeAuctions.set(newMessage.id, {
-    ...auction,
-    messageId: newMessage.id
-  });
+  auction.messageId = newMessage.id;
 }
 
 /* =========================
