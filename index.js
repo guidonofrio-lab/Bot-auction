@@ -16,6 +16,8 @@ const {
   ButtonStyle
 } = require('discord.js');
 
+const fetch = require('node-fetch');
+
 /* =========================
    CLIENT
 ========================= */
@@ -136,7 +138,7 @@ client.on('interactionCreate', async interaction => {
       duration: null,
       timeout: null,
       published: false,
-      interaction // guarda a interaction ativa
+      interaction
     });
 
     const durationMenu = new StringSelectMenuBuilder()
@@ -165,7 +167,7 @@ client.on('interactionCreate', async interaction => {
     draft.duration = Number(interaction.values[0]);
 
     await interaction.update({
-      content: '📸 **Send auction image now (60 seconds)**',
+      content: '📸 **Send auction image(s) now (60 seconds)**',
       components: [],
       ephemeral: true
     });
@@ -188,7 +190,7 @@ client.on('interactionCreate', async interaction => {
 });
 
 /* =========================
-   IMAGE HANDLER
+   IMAGE HANDLER (FINAL)
 ========================= */
 client.on('messageCreate', async message => {
   if (message.author.bot) return;
@@ -198,14 +200,23 @@ client.on('messageCreate', async message => {
   if (message.channel.id !== draft.channel.id) return;
   if (message.attachments.size === 0) return;
 
-  const attachment = [...message.attachments.values()][0];
-  const name = (attachment.name || '').toLowerCase();
+  const validAttachments = [...message.attachments.values()].filter(att =>
+    (att.name || '').toLowerCase().match(/\.(png|jpg|jpeg|webp|gif)$/)
+  );
 
-  if (!name.match(/\.(png|jpg|jpeg|webp|gif)$/)) return;
+  if (validAttachments.length === 0) return;
 
   // cancelar timeout
   if (draft.timeout) clearTimeout(draft.timeout);
   draft.published = true;
+
+  // baixar imagens
+  const files = [];
+  for (const att of validAttachments) {
+    const res = await fetch(att.url);
+    const buffer = Buffer.from(await res.arrayBuffer());
+    files.push({ attachment: buffer, name: att.name });
+  }
 
   // apagar mensagem do usuário
   await message.delete().catch(() => null);
@@ -213,14 +224,11 @@ client.on('messageCreate', async message => {
   // apagar mensagem ephemeral
   await draft.interaction.deleteReply().catch(() => null);
 
-  // aguardar CDN (CRÍTICO PARA MOBILE)
-  await new Promise(r => setTimeout(r, 800));
-
+  // EMBED (SEM IMAGEM)
   const embed = new EmbedBuilder()
     .setTitle(draft.item)
     .setDescription(draft.description)
     .setColor(0x00b0f4)
-    .setImage(attachment.url) // ✅ URL NORMAL (funciona em mobile)
     .addFields(
       { name: 'Seller', value: `<@${draft.seller.id}>`, inline: true },
       { name: 'Starting Bid', value: `${draft.bid} ${draft.currency}`, inline: true },
@@ -246,7 +254,14 @@ client.on('messageCreate', async message => {
       .setStyle(ButtonStyle.Danger)
   );
 
-  await draft.channel.send({ embeds: [embed], components: [buttons] });
+  // 1️⃣ enviar imagens
+  await draft.channel.send({ files });
+
+  // 2️⃣ enviar embed + botões
+  await draft.channel.send({
+    embeds: [embed],
+    components: [buttons]
+  });
 
   auctionDrafts.delete(message.author.id);
 });
