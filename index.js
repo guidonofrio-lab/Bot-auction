@@ -16,21 +16,14 @@ const {
   Routes
 } = require('discord.js');
 
-/* =========================================================
-   CONFIGURAÇÕES GERAIS DO BOT
-   ========================================================= */
-
-/**
- * Delay (em ms) para execução automática de lances
- * via AutoBid, utilizado para evitar spam
- * e permitir registro visual dos lances
- */
+/* =========================
+   CONFIG
+========================= */
 const AUTO_BID_DELAY = 15000;
 
-/* =========================================================
-   CLIENTE DISCORD
-   ========================================================= */
-
+/* =========================
+   CLIENT
+========================= */
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -40,46 +33,31 @@ const client = new Client({
   ]
 });
 
-/* =========================================================
-   VARIÁVEIS DE AMBIENTE
-   ========================================================= */
-
+/* =========================
+   ENV
+========================= */
 const TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
 
-/**
- * Cargos utilizados pelo sistema
- * - AUCTION_ROLE_ID: pode criar leilões
- * - AUTOBID_ROLE_ID: pode usar AutoBid
- */
 const AUCTION_ROLE_ID = '1461781456320725156';
 const AUTOBID_ROLE_ID = '1461781794385952941';
 
-/* =========================================================
-   STORAGE EM MEMÓRIA
-   ========================================================= */
-
-/**
- * auctionDrafts:
- *  Armazena leilões em criação (antes da imagem)
- * activeAuctions:
- *  Armazena leilões ativos no servidor
- */
+/* =========================
+   STORAGE
+========================= */
 const auctionDrafts = new Map();
 const activeAuctions = new Map();
 
-/* =========================================================
-   COMANDO /auction
-   ========================================================= */
-
+/* =========================
+   COMMAND
+========================= */
 const auctionCommand = new SlashCommandBuilder()
   .setName('auction')
   .setDescription('Create a new auction');
 
-/* =========================================================
-   REGISTRO DE SLASH COMMANDS
-   ========================================================= */
-
+/* =========================
+   REGISTER COMMAND
+========================= */
 async function registerCommands() {
   const rest = new REST({ version: '10' }).setToken(TOKEN);
   await rest.put(
@@ -88,31 +66,22 @@ async function registerCommands() {
   );
 }
 
-/* =========================================================
-   READY EVENT
-   ========================================================= */
-
+/* =========================
+   READY
+========================= */
 client.once('ready', async () => {
   console.log(`Auctioneer ONLINE as ${client.user.tag}`);
   await registerCommands();
 });
 
-/* =========================================================
-   INTERACTIONS (SLASH / MODALS / BUTTONS)
-   ========================================================= */
-
+/* =========================
+   INTERACTIONS
+========================= */
 client.on('interactionCreate', async interaction => {
 
-  /* =====================================================
-     /auction (TRAVA ANTES DO MODAL)
-     ===================================================== */
+  /* ========= /auction ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
 
-    /**
-     * TRAVA PRINCIPAL:
-     * Impede criar mais de um leilão no mesmo canal
-     * antes mesmo do usuário preencher o modal
-     */
     const channelHasAuction = [...activeAuctions.values()]
       .some(a => a.channelId === interaction.channel.id);
 
@@ -146,11 +115,9 @@ client.on('interactionCreate', async interaction => {
           new TextInputBuilder()
             .setCustomId(id)
             .setLabel(label)
-            .setStyle(
-              id === 'description'
-                ? TextInputStyle.Paragraph
-                : TextInputStyle.Short
-            )
+            .setStyle(id === 'description'
+              ? TextInputStyle.Paragraph
+              : TextInputStyle.Short)
             .setRequired(true)
         )
       );
@@ -159,9 +126,7 @@ client.on('interactionCreate', async interaction => {
     return interaction.showModal(modal);
   }
 
-  /* =====================================================
-     MODAL: CRIAÇÃO DO LEILÃO
-     ===================================================== */
+  /* ========= AUCTION MODAL ========= */
   if (interaction.isModalSubmit() && interaction.customId === 'auction_modal') {
 
     const bid = Number(interaction.fields.getTextInputValue('bid'));
@@ -169,10 +134,7 @@ client.on('interactionCreate', async interaction => {
     const currency = interaction.fields.getTextInputValue('currency');
 
     if (isNaN(bid) || isNaN(inc) || /\d/.test(currency)) {
-      return interaction.reply({
-        content: '❌ Invalid values.',
-        ephemeral: true
-      });
+      return interaction.reply({ content: '❌ Invalid values.', ephemeral: true });
     }
 
     auctionDrafts.set(interaction.user.id, {
@@ -204,9 +166,7 @@ client.on('interactionCreate', async interaction => {
     });
   }
 
-  /* =====================================================
-     DURAÇÃO DO LEILÃO
-     ===================================================== */
+  /* ========= DURATION ========= */
   if (interaction.isStringSelectMenu() && interaction.customId === 'auction_duration') {
 
     const draft = auctionDrafts.get(interaction.user.id);
@@ -223,17 +183,12 @@ client.on('interactionCreate', async interaction => {
     }, 60000);
   }
 
-  /* =====================================================
-     BOTÕES DE LANCE
-     ===================================================== */
+  /* ========= BUTTONS ========= */
   if (!interaction.isButton()) return;
 
   const [action, auctionId] = interaction.customId.split(':');
   const auction = activeAuctions.get(auctionId);
-
-  if (!auction) {
-    return interaction.reply({ content: '❌ Auction inactive.', ephemeral: true });
-  }
+  if (!auction) return interaction.reply({ content: '❌ Auction inactive.', ephemeral: true });
 
   if (interaction.user.id === auction.sellerId) {
     return interaction.reply({ content: '❌ Seller cannot bid.', ephemeral: true });
@@ -241,16 +196,13 @@ client.on('interactionCreate', async interaction => {
 
   /* ===== BID MIN ===== */
   if (action === 'bid_min') {
-
     await interaction.deferUpdate();
 
-    if (!auction.hasBids) {
-      auction.currentBid = auction.initialBid;
-      auction.hasBids = true;
-    } else {
-      auction.currentBid += auction.minIncrement;
-    }
+    auction.currentBid = auction.hasBids
+      ? auction.currentBid + auction.minIncrement
+      : auction.initialBid;
 
+    auction.hasBids = true;
     auction.highestBidderId = interaction.user.id;
 
     await interaction.channel.send(
@@ -261,34 +213,11 @@ client.on('interactionCreate', async interaction => {
     await repostAuction(auction);
   }
 
-  /* ===== CUSTOM BID ===== */
-  if (action === 'bid_custom') {
-
-    const modal = new ModalBuilder()
-      .setCustomId(`custom_bid:${auctionId}`)
-      .setTitle('Custom Bid');
-
-    modal.addComponents(
-      new ActionRowBuilder().addComponents(
-        new TextInputBuilder()
-          .setCustomId('amount')
-          .setLabel('Bid amount (numbers only)')
-          .setStyle(TextInputStyle.Short)
-          .setRequired(true)
-      )
-    );
-
-    return interaction.showModal(modal);
-  }
-
   /* ===== AUTOBID ===== */
   if (action === 'bid_auto') {
 
     if (!interaction.member.roles.cache.has(AUTOBID_ROLE_ID)) {
-      return interaction.reply({
-        content: '❌ AutoBid is a premium feature.',
-        ephemeral: true
-      });
+      return interaction.reply({ content: '❌ AutoBid is a premium feature.', ephemeral: true });
     }
 
     const modal = new ModalBuilder()
@@ -308,38 +237,31 @@ client.on('interactionCreate', async interaction => {
     return interaction.showModal(modal);
   }
 
-  /* =====================================================
-     MODAL: AUTOBID
-     ===================================================== */
+  /* ===== AUTOBID MODAL ===== */
   if (interaction.isModalSubmit() && interaction.customId.startsWith('auto_bid:')) {
 
     const auctionId = interaction.customId.split(':')[1];
     const auction = activeAuctions.get(auctionId);
-
     const max = Number(interaction.fields.getTextInputValue('max'));
+
     if (isNaN(max) || max <= auction.currentBid) {
-      return interaction.reply({
-        content: '❌ Max bid must be higher than current bid.',
-        ephemeral: true
-      });
+      return interaction.reply({ content: '❌ Max bid must be higher than current bid.', ephemeral: true });
     }
 
     auction.autoBids.set(interaction.user.id, max);
 
-    if (auction.hasBids && auction.highestBidderId !== interaction.user.id) {
-      scheduleAutoBid(auction, auction.highestBidderId);
-    }
-
     if (!auction.hasBids) {
       auction.currentBid = auction.initialBid;
-      auction.highestBidderId = interaction.user.id;
       auction.hasBids = true;
+      auction.highestBidderId = interaction.user.id;
 
       await interaction.channel.send(
         `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
       );
 
       await repostAuction(auction);
+    } else if (auction.highestBidderId !== interaction.user.id) {
+      scheduleAutoBid(auction, auction.highestBidderId);
     }
 
     return interaction.reply({
@@ -349,32 +271,14 @@ client.on('interactionCreate', async interaction => {
   }
 });
 
-/* =========================================================
-   IMAGE HANDLER (TRAVA DE SEGURANÇA)
-   ========================================================= */
-
+/* =========================
+   IMAGE HANDLER
+========================= */
 client.on('messageCreate', async message => {
   if (message.author.bot) return;
 
   const draft = auctionDrafts.get(message.author.id);
   if (!draft || message.channel.id !== draft.channel.id || message.attachments.size === 0) return;
-
-  /**
-   * TRAVA DE SEGURANÇA:
-   * Caso alguém burle o fluxo, bloqueia silenciosamente
-   */
-  const alreadyActive = [...activeAuctions.values()]
-    .some(a => a.channelId === draft.channel.id);
-
-  if (alreadyActive) {
-    await message.author.send(
-      '❌ There is already an active auction in this channel.'
-    ).catch(() => null);
-
-    if (draft.timeout) clearTimeout(draft.timeout);
-    auctionDrafts.delete(message.author.id);
-    return;
-  }
 
   if (draft.timeout) clearTimeout(draft.timeout);
 
@@ -390,13 +294,18 @@ client.on('messageCreate', async message => {
 
   const auctionId = `auction_${Date.now()}`;
 
-  const embed = buildAuctionEmbed(draft);
-  const buttons = buildAuctionButtons(auctionId);
-
   const auctionMessage = await draft.channel.send({
     files,
-    embeds: [embed],
-    components: [buttons]
+    embeds: [buildAuctionEmbed({
+      item: draft.item,
+      description: draft.description,
+      initialBid: draft.bid,
+      currentBid: draft.bid,
+      minIncrement: draft.increment,
+      currency: draft.currency,
+      highestBidderId: null
+    })],
+    components: [buildAuctionButtons(auctionId)]
   });
 
   activeAuctions.set(auctionId, {
@@ -421,10 +330,9 @@ client.on('messageCreate', async message => {
   auctionDrafts.delete(message.author.id);
 });
 
-/* =========================================================
+/* =========================
    AUTOBID CORE
-   ========================================================= */
-
+========================= */
 function scheduleAutoBid(auction, lastBidderId) {
 
   if (auction.autoBidTimeout) return;
@@ -446,15 +354,11 @@ function scheduleAutoBid(auction, lastBidderId) {
 
     if (!bestUser) return;
 
-    const nextBid = auction.hasBids
-      ? auction.currentBid + auction.minIncrement
-      : auction.initialBid;
-
+    const nextBid = auction.currentBid + auction.minIncrement;
     if (nextBid > bestLimit) return;
 
     auction.currentBid = nextBid;
     auction.highestBidderId = bestUser;
-    auction.hasBids = true;
 
     const channel = await client.channels.fetch(auction.channelId);
     await channel.send(
@@ -467,18 +371,19 @@ function scheduleAutoBid(auction, lastBidderId) {
   }, AUTO_BID_DELAY);
 }
 
-/* =========================================================
+/* =========================
    HELPERS
-   ========================================================= */
-
+========================= */
 function buildAuctionEmbed(data) {
+
+  const currentBid = data.currentBid ?? data.initialBid;
 
   return new EmbedBuilder()
     .setTitle(data.item)
     .setDescription(data.description)
-    .setColor(0x8000FF) // 🎨 COR FIXA
+    .setColor(0x8000FF)
     .addFields(
-      { name: 'Current Bid', value: `${data.currentBid} ${data.currency}`, inline: true },
+      { name: 'Current Bid', value: `${currentBid} ${data.currency}`, inline: true },
       { name: 'Min Increment', value: `${data.minIncrement} ${data.currency}`, inline: true },
       {
         name: 'Highest Bidder',
@@ -492,18 +397,8 @@ function buildAuctionEmbed(data) {
 
 function buildAuctionButtons(auctionId) {
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId(`bid_min:${auctionId}`)
-      .setLabel('Bid Min Increment')
-      .setStyle(ButtonStyle.Success),
-    new ButtonBuilder()
-      .setCustomId(`bid_custom:${auctionId}`)
-      .setLabel('Custom Bid')
-      .setStyle(ButtonStyle.Primary),
-    new ButtonBuilder()
-      .setCustomId(`bid_auto:${auctionId}`)
-      .setLabel('Set Auto-Bid')
-      .setStyle(ButtonStyle.Danger)
+    new ButtonBuilder().setCustomId(`bid_min:${auctionId}`).setLabel('Bid Min Increment').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`bid_auto:${auctionId}`).setLabel('Set Auto-Bid').setStyle(ButtonStyle.Danger)
   );
 }
 
@@ -514,26 +409,22 @@ async function repostAuction(auction) {
 
   try {
     const channel = await client.channels.fetch(auction.channelId);
-    const oldMessage = await channel.messages.fetch(auction.messageId).catch(() => null);
-    if (oldMessage) await oldMessage.delete().catch(() => null);
+    const old = await channel.messages.fetch(auction.messageId).catch(() => null);
+    if (old) await old.delete().catch(() => null);
 
-    const embed = buildAuctionEmbed(auction);
-    const buttons = buildAuctionButtons(auction.auctionId);
-
-    const newMsg = await channel.send({
+    const msg = await channel.send({
       files: auction.images,
-      embeds: [embed],
-      components: [buttons]
+      embeds: [buildAuctionEmbed(auction)],
+      components: [buildAuctionButtons(auction.auctionId)]
     });
 
-    auction.messageId = newMsg.id;
+    auction.messageId = msg.id;
   } finally {
     auction.isUpdating = false;
   }
 }
 
-/* =========================================================
+/* =========================
    LOGIN
-   ========================================================= */
-
+========================= */
 client.login(TOKEN);
