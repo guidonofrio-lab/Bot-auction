@@ -9,11 +9,12 @@ const {
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
-  ActionRowBuilder
+  ActionRowBuilder,
+  StringSelectMenuBuilder
 } = require('discord.js');
 
 // ======================
-// CLIENT SETUP
+// CLIENT
 // ======================
 const client = new Client({
   intents: [
@@ -25,13 +26,13 @@ const client = new Client({
 });
 
 // ======================
-// ENV VARIABLES
+// ENV
 // ======================
 const TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
 
-if (!TOKEN) throw new Error('DISCORD_TOKEN is not defined');
-if (!GUILD_ID) throw new Error('GUILD_ID is not defined');
+// Roles
+const AUCTION_ROLE_ID = '1461781456320725156'; // Auction Member
 
 // ======================
 // SLASH COMMAND
@@ -45,26 +46,25 @@ const auctionCommand = new SlashCommandBuilder()
 // ======================
 async function registerCommands() {
   const rest = new REST({ version: '10' }).setToken(TOKEN);
-
-  try {
-    console.log('Registering slash commands...');
-    await rest.put(
-      Routes.applicationGuildCommands(client.user.id, GUILD_ID),
-      { body: [auctionCommand.toJSON()] }
-    );
-    console.log('Slash commands registered successfully.');
-  } catch (error) {
-    console.error('Error registering commands:', error);
-  }
+  await rest.put(
+    Routes.applicationGuildCommands(client.user.id, GUILD_ID),
+    { body: [auctionCommand.toJSON()] }
+  );
+  console.log('Slash commands registered successfully.');
 }
 
 // ======================
-// BOT READY
+// READY
 // ======================
 client.once('ready', async () => {
   console.log(`Auctioneer ONLINE as ${client.user.tag}`);
   await registerCommands();
 });
+
+// ======================
+// TEMP STORAGE (memory)
+// ======================
+const auctionDrafts = new Map();
 
 // ======================
 // INTERACTIONS
@@ -73,27 +73,36 @@ client.on('interactionCreate', async interaction => {
 
   // ===== SLASH COMMAND =====
   if (interaction.isChatInputCommand()) {
+
     if (interaction.commandName === 'auction') {
 
+      // Role check
+      if (!interaction.member.roles.cache.has(AUCTION_ROLE_ID)) {
+        return interaction.reply({
+          content: '❌ You must have the **Auction Member** role to create auctions.',
+          ephemeral: true
+        });
+      }
+
       const modal = new ModalBuilder()
-        .setCustomId('create_auction_modal')
+        .setCustomId('auction_modal')
         .setTitle('Create Auction');
 
       const itemName = new TextInputBuilder()
-        .setCustomId('item_name')
+        .setCustomId('item')
         .setLabel('Item name')
         .setStyle(TextInputStyle.Short)
         .setRequired(true);
 
       const description = new TextInputBuilder()
         .setCustomId('description')
-        .setLabel('Item description')
+        .setLabel('Description')
         .setStyle(TextInputStyle.Paragraph)
         .setRequired(true);
 
       const startingBid = new TextInputBuilder()
-        .setCustomId('starting_bid')
-        .setLabel('Starting bid (number only)')
+        .setCustomId('bid')
+        .setLabel('Starting bid (numbers only)')
         .setStyle(TextInputStyle.Short)
         .setRequired(true);
 
@@ -115,32 +124,71 @@ client.on('interactionCreate', async interaction => {
   }
 
   // ===== MODAL SUBMIT =====
-  if (interaction.isModalSubmit()) {
+  if (interaction.isModalSubmit() && interaction.customId === 'auction_modal') {
 
-    if (interaction.customId === 'create_auction_modal') {
+    const item = interaction.fields.getTextInputValue('item');
+    const description = interaction.fields.getTextInputValue('description');
+    const bid = interaction.fields.getTextInputValue('bid');
+    const currency = interaction.fields.getTextInputValue('currency');
 
-      const item = interaction.fields.getTextInputValue('item_name');
-      const description = interaction.fields.getTextInputValue('description');
-      const bid = interaction.fields.getTextInputValue('starting_bid');
-      const currency = interaction.fields.getTextInputValue('currency');
-
-      // Simple currency validation (no numbers allowed)
-      if (/\d/.test(currency)) {
-        return interaction.reply({
-          content: '❌ Currency field must NOT contain numbers.',
-          ephemeral: true
-        });
-      }
-
-      await interaction.reply({
-        content:
-          `📦 **Item:** ${item}\n` +
-          `📝 **Description:** ${description}\n` +
-          `💰 **Starting bid:** ${bid} ${currency}\n\n` +
-          `✅ Auction created successfully (next steps coming).`,
+    if (/\d/.test(currency)) {
+      return interaction.reply({
+        content: '❌ Currency must NOT contain numbers.',
         ephemeral: true
       });
     }
+
+    auctionDrafts.set(interaction.user.id, {
+      item,
+      description,
+      bid,
+      currency,
+      channelId: interaction.channel.id
+    });
+
+    const durationMenu = new StringSelectMenuBuilder()
+      .setCustomId('auction_duration')
+      .setPlaceholder('Select auction duration')
+      .addOptions(
+        { label: '12 Hours', value: '12' },
+        { label: '24 Hours', value: '24' },
+        { label: '36 Hours (RMT only)', value: '36' },
+        { label: '48 Hours (Bases only)', value: '48' }
+      );
+
+    await interaction.reply({
+      content: '⏱ Select the auction duration:',
+      components: [new ActionRowBuilder().addComponents(durationMenu)],
+      ephemeral: true
+    });
+  }
+
+  // ===== DURATION SELECT =====
+  if (interaction.isStringSelectMenu() && interaction.customId === 'auction_duration') {
+
+    const draft = auctionDrafts.get(interaction.user.id);
+    if (!draft) {
+      return interaction.reply({
+        content: '❌ Auction draft not found.',
+        ephemeral: true
+      });
+    }
+
+    const duration = interaction.values[0];
+
+    draft.duration = duration;
+    auctionDrafts.set(interaction.user.id, draft);
+
+    await interaction.update({
+      content:
+        `✅ **Auction draft complete**\n\n` +
+        `📦 Item: ${draft.item}\n` +
+        `💰 Starting bid: ${draft.bid} ${draft.currency}\n` +
+        `⏱ Duration: ${duration} hours\n\n` +
+        `📸 Next step: send auction images (coming next).`,
+      components: [],
+      ephemeral: true
+    });
   }
 });
 
