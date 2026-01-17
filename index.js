@@ -112,7 +112,7 @@ client.on('interactionCreate', async interaction => {
     return interaction.showModal(modal);
   }
 
-  /* AUCTION MODAL SUBMIT */
+  /* MODAL SUBMIT */
   if (interaction.isModalSubmit() && interaction.customId === 'auction_modal') {
 
     const bid = interaction.fields.getTextInputValue('bid');
@@ -120,10 +120,7 @@ client.on('interactionCreate', async interaction => {
     const currency = interaction.fields.getTextInputValue('currency');
 
     if (isNaN(bid) || isNaN(inc) || /\d/.test(currency)) {
-      return interaction.reply({
-        content: '❌ Invalid values.',
-        ephemeral: true
-      });
+      return interaction.reply({ content: '❌ Invalid values.', ephemeral: true });
     }
 
     auctionDrafts.set(interaction.user.id, {
@@ -140,7 +137,7 @@ client.on('interactionCreate', async interaction => {
       timeout: null
     });
 
-    const durationMenu = new StringSelectMenuBuilder()
+    const menu = new StringSelectMenuBuilder()
       .setCustomId('auction_duration')
       .setPlaceholder('Select duration')
       .addOptions(
@@ -152,12 +149,12 @@ client.on('interactionCreate', async interaction => {
 
     return interaction.reply({
       content: '⏱ Select auction duration:',
-      components: [new ActionRowBuilder().addComponents(durationMenu)],
+      components: [new ActionRowBuilder().addComponents(menu)],
       ephemeral: true
     });
   }
 
-  /* DURATION SELECT */
+  /* DURATION */
   if (interaction.isStringSelectMenu() && interaction.customId === 'auction_duration') {
 
     const draft = auctionDrafts.get(interaction.user.id);
@@ -193,19 +190,21 @@ client.on('interactionCreate', async interaction => {
       return interaction.reply({ content: '❌ Seller cannot bid.', ephemeral: true });
     }
 
+    /* BID MIN */
     if (interaction.customId === 'bid_min') {
 
       auction.currentBid += auction.minIncrement;
       auction.highestBidderId = interaction.user.id;
 
-      await updateAuctionEmbed(interaction.message, auction);
+      await interaction.channel.send(
+        `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
+      );
 
-      return interaction.reply({
-        content: `✅ Bid placed: ${auction.currentBid} ${auction.currency}`,
-        ephemeral: true
-      });
+      await repostAuction(interaction.message, auction);
+      return interaction.deferUpdate();
     }
 
+    /* CUSTOM BID */
     if (interaction.customId === 'bid_custom') {
 
       const modal = new ModalBuilder()
@@ -231,17 +230,14 @@ client.on('interactionCreate', async interaction => {
 
     const messageId = interaction.customId.replace('custom_bid_', '');
     const auction = activeAuctions.get(messageId);
-
-    if (!auction) {
-      return interaction.reply({ content: '❌ Auction inactive.', ephemeral: true });
-    }
+    if (!auction) return interaction.reply({ content: '❌ Auction inactive.', ephemeral: true });
 
     const amount = Number(interaction.fields.getTextInputValue('amount'));
     const minAllowed = auction.currentBid + auction.minIncrement;
 
     if (isNaN(amount) || amount < minAllowed) {
       return interaction.reply({
-        content: `❌ Minimum bid: ${minAllowed} ${auction.currency}`,
+        content: `❌ Minimum bid is ${minAllowed} ${auction.currency}`,
         ephemeral: true
       });
     }
@@ -249,15 +245,15 @@ client.on('interactionCreate', async interaction => {
     auction.currentBid = amount;
     auction.highestBidderId = interaction.user.id;
 
+    await interaction.channel.send(
+      `<@${interaction.user.id}> has bid **${amount} ${auction.currency}** on the auction!`
+    );
+
     const channel = await client.channels.fetch(auction.channelId);
-    const message = await channel.messages.fetch(auction.messageId);
+    const oldMessage = await channel.messages.fetch(auction.messageId);
 
-    await updateAuctionEmbed(message, auction);
-
-    return interaction.reply({
-      content: `✅ Bid placed: ${amount} ${auction.currency}`,
-      ephemeral: true
-    });
+    await repostAuction(oldMessage, auction);
+    return interaction.deferUpdate();
   }
 });
 
@@ -290,25 +286,9 @@ client.on('messageCreate', async message => {
   await message.delete().catch(() => null);
   await draft.interaction.deleteReply().catch(() => null);
 
-  const embed = new EmbedBuilder()
-    .setTitle(draft.item)
-    .setDescription(draft.description)
-    .setColor(0x00b0f4)
-    .addFields(
-      { name: 'Seller', value: `<@${draft.seller.id}>`, inline: true },
-      { name: 'Current Bid', value: `${draft.bid} ${draft.currency}`, inline: true },
-      { name: 'Min Increment', value: `${draft.increment} ${draft.currency}`, inline: true },
-      { name: 'Duration', value: `${draft.duration}h`, inline: true },
-      { name: 'Highest Bidder', value: 'No bids yet', inline: true }
-    )
-    .setFooter({ text: 'Auctioneer System' })
-    .setTimestamp();
+  const embed = buildAuctionEmbed(draft, null);
 
-  const buttons = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('bid_min').setLabel('Bid Min Increment').setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId('bid_custom').setLabel('Custom Bid').setStyle(ButtonStyle.Primary),
-    new ButtonBuilder().setCustomId('bid_auto').setLabel('Set Auto-Bid').setStyle(ButtonStyle.Danger)
-  );
+  const buttons = buildAuctionButtons();
 
   await draft.channel.send({ files });
 
@@ -324,26 +304,62 @@ client.on('messageCreate', async message => {
     currency: draft.currency,
     minIncrement: draft.increment,
     currentBid: draft.bid,
-    highestBidderId: null
+    highestBidderId: null,
+    images: files
   });
 
   auctionDrafts.delete(message.author.id);
 });
 
 /* =========================
-   UPDATE EMBED
+   HELPERS
 ========================= */
-async function updateAuctionEmbed(message, auction) {
+function buildAuctionEmbed(data, highestBidder) {
+  return new EmbedBuilder()
+    .setTitle(data.item || 'Auction')
+    .setDescription(data.description || '')
+    .setColor(0x00b0f4)
+    .addFields(
+      { name: 'Current Bid', value: `${data.currentBid ?? data.bid} ${data.currency}`, inline: true },
+      { name: 'Min Increment', value: `${data.minIncrement ?? data.increment} ${data.currency}`, inline: true },
+      {
+        name: 'Highest Bidder',
+        value: highestBidder ? `<@${highestBidder}>` : 'No bids yet',
+        inline: true
+      }
+    )
+    .setFooter({ text: 'Auctioneer System' })
+    .setTimestamp();
+}
 
-  const embed = EmbedBuilder.from(message.embeds[0]);
-
-  embed.setFields(
-    { name: 'Current Bid', value: `${auction.currentBid} ${auction.currency}`, inline: true },
-    { name: 'Min Increment', value: `${auction.minIncrement} ${auction.currency}`, inline: true },
-    { name: 'Highest Bidder', value: auction.highestBidderId ? `<@${auction.highestBidderId}>` : 'No bids yet', inline: true }
+function buildAuctionButtons() {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('bid_min').setLabel('Bid Min Increment').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId('bid_custom').setLabel('Custom Bid').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId('bid_auto').setLabel('Set Auto-Bid').setStyle(ButtonStyle.Danger)
   );
+}
 
-  await message.edit({ embeds: [embed] });
+async function repostAuction(oldMessage, auction) {
+  const channel = oldMessage.channel;
+
+  const embed = buildAuctionEmbed(auction, auction.highestBidderId);
+  const buttons = buildAuctionButtons();
+
+  await oldMessage.delete().catch(() => null);
+
+  // envia imagens + embed juntos
+  const newMessage = await channel.send({
+    files: auction.images,
+    embeds: [embed],
+    components: [buttons]
+  });
+
+  activeAuctions.delete(oldMessage.id);
+  activeAuctions.set(newMessage.id, {
+    ...auction,
+    messageId: newMessage.id
+  });
 }
 
 /* =========================
