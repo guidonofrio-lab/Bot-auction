@@ -16,7 +16,6 @@ const {
   ButtonStyle
 } = require('discord.js');
 
-const fetch = require('node-fetch');
 
 /* =========================
    CLIENT
