@@ -292,12 +292,12 @@ client.on('interactionCreate', async interaction => {
 
     auction.autoBids.set(interaction.user.id, max);
 
-    // Se leilão já tem lances e o usuário não é o líder, reage com delay
+    // se já tem lances e não é o líder, agenda reação
     if (auction.hasBids && auction.highestBidderId !== interaction.user.id) {
       scheduleAutoBid(auction, auction.highestBidderId);
     }
 
-    // Se leilão vazio, assume imediatamente
+    // se leilão vazio, assume imediatamente
     if (!auction.hasBids) {
       auction.currentBid = auction.initialBid;
       auction.highestBidderId = interaction.user.id;
@@ -411,6 +411,9 @@ function scheduleAutoBid(auction, lastBidderId) {
     );
 
     await repostAuction(auction);
+
+    // 🔁 agenda próximo ciclo para outros autobids
+    scheduleAutoBid(auction, bestUser);
 
   }, AUTO_BID_DELAY);
 }
