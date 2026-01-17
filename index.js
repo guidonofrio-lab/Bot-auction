@@ -72,10 +72,14 @@ const imageSessions = new Map();
 // ======================
 client.on('interactionCreate', async interaction => {
 
+  // /auction
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
 
     if (!interaction.member.roles.cache.has(AUCTION_ROLE_ID)) {
-      return interaction.reply({ content: '❌ Auction Member role required.', ephemeral: true });
+      return interaction.reply({
+        content: '❌ You must have the Auction Member role.',
+        ephemeral: true
+      });
     }
 
     const modal = new ModalBuilder()
@@ -105,6 +109,7 @@ client.on('interactionCreate', async interaction => {
     await interaction.showModal(modal);
   }
 
+  // MODAL SUBMIT
   if (interaction.isModalSubmit() && interaction.customId === 'auction_modal') {
 
     const bid = interaction.fields.getTextInputValue('bid');
@@ -122,7 +127,9 @@ client.on('interactionCreate', async interaction => {
       description: interaction.fields.getTextInputValue('description'),
       bid: Number(bid),
       increment: Number(inc),
-      currency
+      currency,
+      published: false,
+      timeout: null
     });
 
     const menu = new StringSelectMenuBuilder()
@@ -131,48 +138,48 @@ client.on('interactionCreate', async interaction => {
       .addOptions(
         { label: '12 Hours', value: '12' },
         { label: '24 Hours', value: '24' },
-        { label: '36 Hours (RMT Only)', value: '36' },
-        { label: '48 Hours (Bases Only)', value: '48' }
+        { label: '36 Hours', value: '36' },
+        { label: '48 Hours', value: '48' }
       );
 
     await interaction.reply({
-      content: '⏱ Select duration:',
+      content: '⏱ Select auction duration:',
       components: [new ActionRowBuilder().addComponents(menu)],
       ephemeral: true
     });
   }
 
+  // DURATION SELECT
   if (interaction.isStringSelectMenu() && interaction.customId === 'auction_duration') {
 
     const draft = auctionDrafts.get(interaction.user.id);
     if (!draft) return;
 
     draft.duration = Number(interaction.values[0]);
-    auctionDrafts.set(interaction.user.id, draft);
     imageSessions.set(interaction.user.id, []);
 
     await interaction.update({
-      content: '📸 Send auction images now (60 seconds)',
+      content: '📸 Send auction image now (60 seconds)',
       components: [],
       ephemeral: true
     });
 
+    // TIMEOUT CONTROL
     const timeout = setTimeout(async () => {
-      const draft = auctionDrafts.get(interaction.user.id);
-      if (!draft || draft.published) return;
+      const current = auctionDrafts.get(interaction.user.id);
+      if (!current || current.published) return;
 
       auctionDrafts.delete(interaction.user.id);
       imageSessions.delete(interaction.user.id);
 
-     await interaction.followUp({
-       content: '❌ Auction canceled (no images).',
-       ephemeral: true
-     });
-   }, 60000);
+      await interaction.followUp({
+        content: '❌ Auction canceled (no images).',
+        ephemeral: true
+      });
+    }, 60000);
 
-   // salva o timer no draft
-   draft.timeout = timeout;
-   auctionDrafts.set(interaction.user.id, draft);
+    draft.timeout = timeout;
+    auctionDrafts.set(interaction.user.id, draft);
   }
 });
 
@@ -183,8 +190,7 @@ client.on('messageCreate', async message => {
   if (message.author.bot) return;
 
   const draft = auctionDrafts.get(message.author.id);
-  if (!draft) return;
-  if (message.channel.id !== draft.channel.id) return;
+  if (!draft || message.channel.id !== draft.channel.id) return;
   if (message.attachments.size === 0) return;
 
   const images = imageSessions.get(message.author.id);
@@ -193,7 +199,7 @@ client.on('messageCreate', async message => {
   let validImage = null;
 
   for (const att of message.attachments.values()) {
-    const name = att.name?.toLowerCase() || '';
+    const name = (att.name || '').toLowerCase();
     if (
       name.endsWith('.png') ||
       name.endsWith('.jpg') ||
@@ -208,14 +214,18 @@ client.on('messageCreate', async message => {
 
   if (!validImage) return;
 
-  // salva imagem PRIMEIRO
+  // SAVE IMAGE
   images.push(validImage);
   imageSessions.set(message.author.id, images);
 
-  // agora pode apagar com segurança
+  // CANCEL TIMEOUT
+  if (draft.timeout) clearTimeout(draft.timeout);
+  draft.published = true;
+
+  // DELETE USER MESSAGE
   await message.delete().catch(() => null);
 
-  // PUBLICA IMEDIATAMENTE NO PRIMEIRO IMAGE OK
+  // EMBED
   const embed = new EmbedBuilder()
     .setTitle(draft.item)
     .setDescription(draft.description)
@@ -248,7 +258,7 @@ client.on('messageCreate', async message => {
 
   await draft.channel.send({ embeds: [embed], components: [buttons] });
 
-  // cleanup
+  // CLEANUP
   auctionDrafts.delete(message.author.id);
   imageSessions.delete(message.author.id);
 });
