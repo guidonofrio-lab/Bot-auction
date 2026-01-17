@@ -17,6 +17,11 @@ const {
 } = require('discord.js');
 
 /* =========================
+   CONFIG
+========================= */
+const AUTO_BID_DELAY = 15000; // 15 segundos
+
+/* =========================
    CLIENT
 ========================= */
 const client = new Client({
@@ -97,7 +102,10 @@ client.on('interactionCreate', async interaction => {
           new TextInputBuilder()
             .setCustomId(id)
             .setLabel(label)
-            .setStyle(id === 'description' ? TextInputStyle.Paragraph : TextInputStyle.Short)
+            .setStyle(id === 'description'
+              ? TextInputStyle.Paragraph
+              : TextInputStyle.Short
+            )
             .setRequired(true)
         )
       );
@@ -109,8 +117,8 @@ client.on('interactionCreate', async interaction => {
   /* ========= MODAL SUBMIT ========= */
   if (interaction.isModalSubmit() && interaction.customId === 'auction_modal') {
 
-    const bid = interaction.fields.getTextInputValue('bid');
-    const inc = interaction.fields.getTextInputValue('increment');
+    const bid = Number(interaction.fields.getTextInputValue('bid'));
+    const inc = Number(interaction.fields.getTextInputValue('increment'));
     const currency = interaction.fields.getTextInputValue('currency');
 
     if (isNaN(bid) || isNaN(inc) || /\d/.test(currency)) {
@@ -122,8 +130,8 @@ client.on('interactionCreate', async interaction => {
       channel: interaction.channel,
       item: interaction.fields.getTextInputValue('item'),
       description: interaction.fields.getTextInputValue('description'),
-      bid: Number(bid),
-      increment: Number(inc),
+      bid,
+      increment: inc,
       currency,
       interaction,
       timeout: null
@@ -158,12 +166,7 @@ client.on('interactionCreate', async interaction => {
       ephemeral: true
     });
 
-    draft.timeout = setTimeout(async () => {
-      auctionDrafts.delete(interaction.user.id);
-      try {
-        await interaction.editReply({ content: '❌ Auction canceled (no images).' });
-      } catch {}
-    }, 60000);
+    draft.timeout = setTimeout(() => auctionDrafts.delete(interaction.user.id), 60000);
   }
 
   /* ========= BID BUTTONS ========= */
@@ -188,15 +191,12 @@ client.on('interactionCreate', async interaction => {
       auction.currentBid += auction.minIncrement;
       auction.highestBidderId = interaction.user.id;
 
-      resolveAutoBids(auction);
-
       await interaction.channel.send(
         `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
       );
 
-      const channel = await client.channels.fetch(auction.channelId);
-      const msg = await channel.messages.fetch(auction.messageId);
-      await repostAuction(msg, auction);
+      scheduleAutoBid(auction);
+      await repostAuction(await fetchAuctionMessage(auction), auction);
     }
 
     /* ===== CUSTOM BID ===== */
@@ -260,15 +260,12 @@ client.on('interactionCreate', async interaction => {
     auction.currentBid = amount;
     auction.highestBidderId = interaction.user.id;
 
-    resolveAutoBids(auction);
-
     await interaction.channel.send(
       `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
     );
 
-    const channel = await client.channels.fetch(auction.channelId);
-    const msg = await channel.messages.fetch(auction.messageId);
-    await repostAuction(msg, auction);
+    scheduleAutoBid(auction);
+    await repostAuction(await fetchAuctionMessage(auction), auction);
 
     await interaction.deleteReply();
   }
@@ -335,6 +332,7 @@ client.on('messageCreate', async message => {
     currentBid: draft.bid,
     highestBidderId: null,
     autoBids: new Map(),
+    autoBidTimeout: null,
     images: files,
     item: draft.item,
     description: draft.description
@@ -344,14 +342,39 @@ client.on('messageCreate', async message => {
 });
 
 /* =========================
-   HELPERS
+   AUTOBID CORE
 ========================= */
+function scheduleAutoBid(auction) {
+
+  if (auction.autoBidTimeout) return;
+
+  auction.autoBidTimeout = setTimeout(async () => {
+
+    auction.autoBidTimeout = null;
+
+    const before = auction.currentBid;
+    resolveAutoBids(auction);
+
+    if (auction.currentBid === before) return;
+
+    const channel = await client.channels.fetch(auction.channelId);
+
+    await channel.send(
+      `<@${auction.highestBidderId}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
+    );
+
+    const msg = await channel.messages.fetch(auction.messageId);
+    await repostAuction(msg, auction);
+
+  }, AUTO_BID_DELAY);
+}
+
 function resolveAutoBids(auction) {
 
-  let changed = true;
+  let updated = true;
 
-  while (changed) {
-    changed = false;
+  while (updated) {
+    updated = false;
 
     let bestUser = null;
     let bestLimit = 0;
@@ -369,9 +392,17 @@ function resolveAutoBids(auction) {
     if (nextBid <= bestLimit) {
       auction.currentBid = nextBid;
       auction.highestBidderId = bestUser;
-      changed = true;
+      updated = true;
     }
   }
+}
+
+/* =========================
+   HELPERS
+========================= */
+async function fetchAuctionMessage(auction) {
+  const channel = await client.channels.fetch(auction.channelId);
+  return channel.messages.fetch(auction.messageId);
 }
 
 function buildAuctionEmbed(data, highestBidder) {
