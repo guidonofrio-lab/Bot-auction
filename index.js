@@ -75,12 +75,23 @@ client.once('ready', async () => {
 });
 
 /* =========================
-   INTERACTIONS (SLASH / BUTTONS / MODALS)
+   INTERACTIONS
 ========================= */
 client.on('interactionCreate', async interaction => {
 
   /* ========= /auction ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
+
+    // 🚫 TRAVA PREVENTIVA (ANTES DO MODAL)
+    const channelHasAuction = [...activeAuctions.values()]
+      .some(a => a.channelId === interaction.channel.id);
+
+    if (channelHasAuction) {
+      return interaction.reply({
+        content: '❌ There is already an active auction in this channel.',
+        ephemeral: true
+      });
+    }
 
     if (!interaction.member.roles.cache.has(AUCTION_ROLE_ID)) {
       return interaction.reply({ content: '❌ You must have the Auction Member role.', ephemeral: true });
@@ -248,7 +259,7 @@ client.on('interactionCreate', async interaction => {
 });
 
 /* =========================
-   IMAGE HANDLER (COM TRAVA)
+   IMAGE HANDLER (TRAVA DE SEGURANÇA)
 ========================= */
 client.on('messageCreate', async message => {
   if (message.author.bot) return;
@@ -256,14 +267,14 @@ client.on('messageCreate', async message => {
   const draft = auctionDrafts.get(message.author.id);
   if (!draft || message.channel.id !== draft.channel.id || message.attachments.size === 0) return;
 
-  // 🚫 TRAVA: apenas 1 leilão ativo por canal
+  // 🚫 TRAVA DE SEGURANÇA (SILENCIOSA)
   const alreadyActive = [...activeAuctions.values()]
     .some(a => a.channelId === draft.channel.id);
 
   if (alreadyActive) {
-    await message.channel.send(
-      '❌ There is already an active auction in this channel. Please wait for it to finish.'
-    );
+    await message.author.send(
+      '❌ There is already an active auction in this channel.'
+    ).catch(() => null);
 
     if (draft.timeout) clearTimeout(draft.timeout);
     auctionDrafts.delete(message.author.id);
@@ -355,8 +366,6 @@ function scheduleAutoBid(auction, lastBidderId) {
     );
 
     await repostAuction(auction);
-
-    // 🔁 agenda próximo ciclo
     scheduleAutoBid(auction, bestUser);
 
   }, AUTO_BID_DELAY);
