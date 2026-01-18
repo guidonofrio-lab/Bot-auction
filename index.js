@@ -14,7 +14,9 @@ const {
   ButtonBuilder,
   ButtonStyle,
   REST,
-  Routes
+  Routes,
+  PermissionFlagsBits,
+  ChannelType
 } = require('discord.js');
 
 /* =========================
@@ -71,8 +73,10 @@ const ROLE_EMOJI_MAP = {
 const auctionDrafts = new Map();
 const activeAuctions = new Map();
 const messageDrafts = new Map();
+const ticketDrafts = new Map();
 
 let auctionCounter = 0;
+let ticketCounter = 0;
 
 /* =========================
    COMMANDS
@@ -94,6 +98,10 @@ const messageCommand = new SlashCommandBuilder()
   .setName('message')
   .setDescription('Send a message via embed (mod/admin only)');
 
+const ticketCommand = new SlashCommandBuilder()
+  .setName('ticket')
+  .setDescription('Setup ticket system message (mod/admin only)');
+
 /* =========================
    REGISTER COMMANDS
 ========================= */
@@ -101,7 +109,7 @@ async function registerCommands() {
   const rest = new REST({ version: '10' }).setToken(TOKEN);
   await rest.put(
     Routes.applicationGuildCommands(client.user.id, GUILD_ID),
-    { body: [auctionCommand.toJSON(), cancelAuctionCommand.toJSON(), messageCommand.toJSON()] }
+    { body: [auctionCommand.toJSON(), cancelAuctionCommand.toJSON(), messageCommand.toJSON(), ticketCommand.toJSON()] }
   );
 }
 
@@ -212,6 +220,30 @@ client.on('interactionCreate', async interaction => {
     return interaction.showModal(modal);
   }
 
+  /* ========= /ticket ========= */
+  if (interaction.isChatInputCommand() && interaction.commandName === 'ticket') {
+
+    if (!interaction.member.roles.cache.has(MOD_ROLE_ID) && !interaction.member.roles.cache.has(ADMIN_ROLE_ID)) {
+      return interaction.reply({ content: '❌ You must be a moderator or admin to use this command.', ephemeral: true });
+    }
+
+    const modal = new ModalBuilder()
+      .setCustomId('ticket_modal')
+      .setTitle('Ticket Setup');
+
+    modal.addComponents(
+      new ActionRowBuilder().addComponents(
+        new TextInputBuilder()
+          .setCustomId('text')
+          .setLabel('Ticket message text')
+          .setStyle(TextInputStyle.Paragraph)
+          .setRequired(true)
+      )
+    );
+
+    return interaction.showModal(modal);
+  }
+
   /* ========= MODAL SUBMIT ========= */
   if (interaction.isModalSubmit() && interaction.customId === 'auction_modal') {
 
@@ -274,6 +306,31 @@ client.on('interactionCreate', async interaction => {
     draft.timeout = setTimeout(async () => {
       await sendMessageEmbed(draft);
       messageDrafts.delete(interaction.user.id);
+    }, 60000);
+  }
+
+  /* ========= TICKET MODAL SUBMIT ========= */
+  if (interaction.isModalSubmit() && interaction.customId === 'ticket_modal') {
+
+    const text = interaction.fields.getTextInputValue('text');
+
+    ticketDrafts.set(interaction.user.id, {
+      sender: interaction.user,
+      channel: interaction.channel,
+      text,
+      interaction,
+      timeout: null
+    });
+
+    await interaction.reply({
+      content: '📸 Send ticket image(s) now (60 seconds, or none)',
+      ephemeral: true
+    });
+
+    const draft = ticketDrafts.get(interaction.user.id);
+    draft.timeout = setTimeout(async () => {
+      await sendTicketEmbed(draft);
+      ticketDrafts.delete(interaction.user.id);
     }, 60000);
   }
 
@@ -451,6 +508,65 @@ client.on('interactionCreate', async interaction => {
       ephemeral: true
     });
   }
+
+  /* ========= TICKET BUTTONS ========= */
+  if (interaction.isButton() && interaction.customId === 'create_ticket') {
+    await interaction.deferReply({ ephemeral: true });
+
+    const guild = interaction.guild;
+    const user = interaction.user;
+
+    const ticketChannel = await guild.channels.create({
+      name: `ticket-${String(++ticketCounter).padStart(4, '0')}-${user.username}`,
+      type: ChannelType.GuildText,
+      permissionOverwrites: [
+        {
+          id: guild.roles.everyone.id,
+          deny: [PermissionFlagsBits.ViewChannel]
+        },
+        {
+          id: user.id,
+          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+        },
+        {
+          id: MOD_ROLE_ID,
+          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+        },
+        {
+          id: ADMIN_ROLE_ID,
+          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+        },
+        {
+          id: client.user.id,
+          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+        }
+      ]
+    });
+
+    const closeButton = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('close_ticket')
+        .setLabel('Close Ticket')
+        .setStyle(ButtonStyle.Danger)
+    );
+
+    await ticketChannel.send({
+      content: `Ticket created by <@${user.id}>. Staff will assist you shortly.`,
+      components: [closeButton]
+    });
+
+    return interaction.editReply({ content: `✅ Ticket created: ${ticketChannel}`, ephemeral: true });
+  }
+
+  if (interaction.isButton() && interaction.customId === 'close_ticket') {
+    await interaction.deferReply({ ephemeral: true });
+
+    const channel = interaction.channel;
+
+    await interaction.editReply({ content: '✅ Closing ticket...', ephemeral: true });
+
+    await channel.delete().catch(console.error);
+  }
 });
 
 /* =========================
@@ -617,6 +733,29 @@ client.on('messageCreate', async message => {
     await sendMessageEmbed({ ...messageDraft, images: files });
 
     messageDrafts.delete(message.author.id);
+    return;
+  }
+
+  // Handler para ticket images (ou sem images)
+  const ticketDraft = ticketDrafts.get(message.author.id);
+  if (ticketDraft && message.channel.id === ticketDraft.channel.id) {
+    if (ticketDraft.timeout) clearTimeout(ticketDraft.timeout);
+
+    const files = [];
+    if (message.attachments.size > 0) {
+      for (const img of message.attachments.values()) {
+        const res = await fetch(img.url);
+        const buffer = Buffer.from(await res.arrayBuffer());
+        files.push({ attachment: buffer, name: img.name || 'image.png' });
+      }
+    }
+
+    await message.delete().catch(() => null);
+    await ticketDraft.interaction.deleteReply().catch(() => null);
+
+    await sendTicketEmbed({ ...ticketDraft, images: files });
+
+    ticketDrafts.delete(message.author.id);
   }
 });
 
@@ -761,6 +900,27 @@ async function sendMessageEmbed(draft) {
   await draft.channel.send({
     files: draft.images || [],
     embeds: [embed]
+  });
+}
+
+async function sendTicketEmbed(draft) {
+  const embed = new EmbedBuilder()
+    .setDescription(draft.text)
+    .setColor(0x8000FF)
+    .setFooter({ text: 'Ticket System' })
+    .setTimestamp();
+
+  const buttons = new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId('create_ticket')
+      .setLabel('Create Ticket')
+      .setStyle(ButtonStyle.Primary)
+  );
+
+  await draft.channel.send({
+    files: draft.images || [],
+    embeds: [embed],
+    components: [buttons]
   });
 }
 
