@@ -3,6 +3,7 @@ require('dotenv').config();
 const {
   Client,
   GatewayIntentBits,
+  Partials,
   SlashCommandBuilder,
   ModalBuilder,
   TextInputBuilder,
@@ -30,8 +31,10 @@ const client = new Client({
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
-    GatewayIntentBits.GuildMembers
-  ]
+    GatewayIntentBits.GuildMembers,
+    GatewayIntentBits.GuildMessageReactions
+  ],
+  partials: [Partials.Message, Partials.Channel, Partials.Reaction]
 });
 
 /* =========================
@@ -45,6 +48,11 @@ const AUTOBID_ROLE_ID = '1461781794385952941';
 
 const MOD_ROLE_ID = process.env.MODERATOR_ROLE_ID;
 const ADMIN_ROLE_ID = process.env.ADMIN_ROLE_ID;
+
+const VERIFICATION_CHANNEL_ID = '1462280187512356926';
+const VERIFICATION_MESSAGE_ID = '1462285987509178560';
+const VERIFIED_ROLE_ID = '1462250487318577353';
+const VERIFICATION_EMOJI = '🦖';
 
 /* =========================
    STORAGE
@@ -431,6 +439,38 @@ client.on('interactionCreate', async interaction => {
       content: `✅ AutoBid enabled up to **${max} ${auction.currency}**`,
       ephemeral: true
     });
+  }
+});
+
+/* =========================
+   VERIFICATION REACTION HANDLER
+========================= */
+client.on('messageReactionAdd', async (reaction, user) => {
+  if (reaction.partial) {
+    try {
+      await reaction.fetch();
+    } catch (error) {
+      console.error('Failed to fetch reaction:', error);
+      return;
+    }
+  }
+
+  if (user.bot) return;
+  if (reaction.message.id !== VERIFICATION_MESSAGE_ID) return;
+  if (reaction.emoji.name !== VERIFICATION_EMOJI) return;
+
+  const guild = reaction.message.guild;
+  if (!guild) return;
+
+  try {
+    const member = await guild.members.fetch(user.id);
+    const role = guild.roles.cache.get(VERIFIED_ROLE_ID);
+    if (role && !member.roles.cache.has(VERIFIED_ROLE_ID)) {
+      await member.roles.add(role);
+      console.log(`Added verified role to ${user.tag}`);
+    }
+  } catch (error) {
+    console.error('Failed to add role:', error);
   }
 });
 
