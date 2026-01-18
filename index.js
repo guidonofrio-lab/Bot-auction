@@ -117,7 +117,6 @@ client.on('interactionCreate', async interaction => {
             .setLabel(label)
             .setStyle(id === 'description' ? TextInputStyle.Paragraph : TextInputStyle.Short)
             .setRequired(true)
-          )
         )
       );
     });
@@ -256,7 +255,6 @@ client.on('interactionCreate', async interaction => {
             .setLabel('Bid amount (numbers only)')
             .setStyle(TextInputStyle.Short)
             .setRequired(true)
-          )
         )
       );
 
@@ -281,7 +279,6 @@ client.on('interactionCreate', async interaction => {
             .setLabel('Maximum bid limit (numbers only)')
             .setStyle(TextInputStyle.Short)
             .setRequired(true)
-          )
         )
       );
 
@@ -583,4 +580,5 @@ async function endAuction(auctionId) {
 
 /* =========================
    LOGIN
-========================
+========================= */
+client.login(TOKEN
