@@ -53,6 +53,8 @@ const auctionDrafts = new Map();
 const activeAuctions = new Map();
 const messageDrafts = new Map();
 
+let auctionCounter = 0;
+
 /* =========================
    COMMANDS
 ========================= */
@@ -453,7 +455,7 @@ client.on('messageCreate', async message => {
     await message.delete().catch(() => null);
     await auctionDraft.interaction.deleteReply().catch(() => null);
 
-    const auctionId = Date.now().toString(36);
+    const auctionId = `#${String(++auctionCounter).padStart(5, '0')}`;
 
     const embed = buildAuctionEmbed({ ...auctionDraft, auctionId });
     const buttons = buildAuctionButtons(auctionId);
