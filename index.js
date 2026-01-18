@@ -42,6 +42,8 @@ const GUILD_ID = process.env.GUILD_ID;
 
 const AUCTION_ROLE_ID = '1461781456320725156';
 const AUTOBID_ROLE_ID = '1461781794385952941';
+const ADMIN_ROLE_ID = '1461832208603025552';
+const MOD_ROLE_ID = '1461831919649161307';
 
 /* =========================
    STORAGE
@@ -50,20 +52,24 @@ const auctionDrafts = new Map();
 const activeAuctions = new Map();
 
 /* =========================
-   COMMAND
+   COMMANDS
 ========================= */
 const auctionCommand = new SlashCommandBuilder()
   .setName('auction')
   .setDescription('Create a new auction');
 
+const endAuctionCommand = new SlashCommandBuilder()
+  .setName('endauction')
+  .setDescription('End an active auction (Mod/Admin only)');
+
 /* =========================
-   REGISTER COMMAND
+   REGISTER COMMANDS
 ========================= */
 async function registerCommands() {
   const rest = new REST({ version: '10' }).setToken(TOKEN);
   await rest.put(
     Routes.applicationGuildCommands(client.user.id, GUILD_ID),
-    { body: [auctionCommand.toJSON()] }
+    { body: [auctionCommand.toJSON(), endAuctionCommand.toJSON()] }
   );
 }
 
@@ -111,11 +117,30 @@ client.on('interactionCreate', async interaction => {
             .setLabel(label)
             .setStyle(id === 'description' ? TextInputStyle.Paragraph : TextInputStyle.Short)
             .setRequired(true)
+          )
         )
       );
     });
 
     return interaction.showModal(modal);
+  }
+
+  /* ========= /endauction ========= */
+  if (interaction.isChatInputCommand() && interaction.commandName === 'endauction') {
+
+    if (!interaction.member.roles.cache.has(ADMIN_ROLE_ID) && !interaction.member.roles.cache.has(MOD_ROLE_ID)) {
+      return interaction.reply({ content: '❌ You must be a Moderator or Admin.', ephemeral: true });
+    }
+
+    // Encontrar leilão ativo no canal
+    const auction = Array.from(activeAuctions.values()).find(a => a.channelId === interaction.channel.id);
+    if (!auction) {
+      return interaction.reply({ content: '❌ No active auction in this channel.', ephemeral: true });
+    }
+
+    // Encerrar o leilão
+    endAuction(auction.auctionId);
+    return interaction.reply({ content: '✅ Auction ended.', ephemeral: true });
   }
 
   /* ========= MODAL SUBMIT ========= */
@@ -231,6 +256,7 @@ client.on('interactionCreate', async interaction => {
             .setLabel('Bid amount (numbers only)')
             .setStyle(TextInputStyle.Short)
             .setRequired(true)
+          )
         )
       );
 
@@ -255,6 +281,7 @@ client.on('interactionCreate', async interaction => {
             .setLabel('Maximum bid limit (numbers only)')
             .setStyle(TextInputStyle.Short)
             .setRequired(true)
+          )
         )
       );
 
@@ -335,10 +362,36 @@ client.on('interactionCreate', async interaction => {
 });
 
 /* =========================
-   IMAGE HANDLER
+   IMAGE HANDLER & MESSAGE COMMANDS
 ========================= */
 client.on('messageCreate', async message => {
   if (message.author.bot) return;
+
+  // Handler para /message (comando de mensagem para Mod/Admin)
+  if (message.content.startsWith('/message ')) {
+    if (!message.member.roles.cache.has(ADMIN_ROLE_ID) && !message.member.roles.cache.has(MOD_ROLE_ID)) {
+      return message.reply('❌ You must be a Moderator or Admin.').then(m => setTimeout(() => m.delete(), 5000));
+    }
+
+    const text = message.content.slice('/message '.length);
+    const files = [];
+    for (const attachment of message.attachments.values()) {
+      const res = await fetch(attachment.url);
+      const buffer = Buffer.from(await res.arrayBuffer());
+      files.push({ attachment: buffer, name: attachment.name || 'image.png' });
+    }
+
+    await message.delete();
+
+    const embed = new EmbedBuilder()
+      .setDescription(text)
+      .setColor(0x8000FF)
+      .setFooter({ text: `Message from ${message.author.tag}` })
+      .setTimestamp();
+
+    await message.channel.send({ embeds: [embed], files });
+    return;
+  }
 
   const draft = auctionDrafts.get(message.author.id);
   if (!draft || message.channel.id !== draft.channel.id || message.attachments.size === 0) return;
@@ -357,22 +410,13 @@ client.on('messageCreate', async message => {
 
   const auctionId = `auction_${Date.now()}`;
 
-  const embed = buildAuctionEmbed(draft);
-  const buttons = buildAuctionButtons(auctionId);
-
-  const auctionMessage = await draft.channel.send({
-    files,
-    embeds: [embed],
-    components: [buttons]
-  });
-
   const endTime = Date.now() + (draft.duration * 60 * 60 * 1000);
   const endTimeout = setTimeout(() => endAuction(auctionId), draft.duration * 60 * 60 * 1000);
 
-  activeAuctions.set(auctionId, {
+  const auction = {
     auctionId,
-    messageId: auctionMessage.id,
-    channelId: auctionMessage.channel.id,
+    messageId: null, // será definido depois
+    channelId: draft.channel.id,
     sellerId: draft.seller.id,
     currency: draft.currency,
     initialBid: draft.bid,
@@ -389,7 +433,20 @@ client.on('messageCreate', async message => {
     duration: draft.duration,
     endTime,
     endTimeout
+  };
+
+  const embed = buildAuctionEmbed(auction);
+  const buttons = buildAuctionButtons(auctionId);
+
+  const auctionMessage = await draft.channel.send({
+    files,
+    embeds: [embed],
+    components: [buttons]
   });
+
+  auction.messageId = auctionMessage.id;
+
+  activeAuctions.set(auctionId, auction);
 
   auctionDrafts.delete(message.author.id);
 });
@@ -463,7 +520,7 @@ function buildAuctionEmbed(data) {
         inline: true
       }
     )
-    .setFooter({ text: 'Auction System' })
+    .setFooter({ text: `Auction ${data.auctionId}` })
     .setTimestamp();
 }
 
@@ -526,5 +583,4 @@ async function endAuction(auctionId) {
 
 /* =========================
    LOGIN
-========================= */
-client.login(TOKEN);
+========================
