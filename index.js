@@ -454,7 +454,7 @@ client.on('messageCreate', async message => {
     await message.delete().catch(() => null);
     await auctionDraft.interaction.deleteReply().catch(() => null);
 
-    const auctionId = `auction_${Date.now()}`;
+    const auctionId = Date.now().toString(36);
 
     const embed = buildAuctionEmbed({ ...auctionDraft, auctionId });
     const buttons = buildAuctionButtons(auctionId);
