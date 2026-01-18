@@ -43,9 +43,8 @@ const GUILD_ID = process.env.GUILD_ID;
 const AUCTION_ROLE_ID = '1461781456320725156';
 const AUTOBID_ROLE_ID = '1461781794385952941';
 
-// Adicione os IDs de roles para moderadores e admins
-const MOD_ROLE_ID = 'SEU_MOD_ROLE_ID_AQUI'; // Substitua pelo ID real da role de moderador
-const ADMIN_ROLE_ID = 'SEU_ADMIN_ROLE_ID_AQUI'; // Substitua pelo ID real da role de admin
+const MOD_ROLE_ID = process.env.MODERATOR_ROLE_ID;
+const ADMIN_ROLE_ID = process.env.ADMIN_ROLE_ID;
 
 /* =========================
    STORAGE
