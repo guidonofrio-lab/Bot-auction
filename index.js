@@ -54,6 +54,17 @@ const VERIFICATION_MESSAGE_ID = '1462285987509178560';
 const VERIFIED_ROLE_ID = '1462250487318577353';
 const VERIFICATION_EMOJI = '🦖';
 
+const ROLE_REACTION_CHANNEL_ID = '1462515750559547606';
+const ROLE_REACTION_MESSAGE_ID = '1462517744200056913';
+const ROLE_EMOJI_MAP = {
+  '💰': '1461781456320725156',
+  '⚔️': '1462513611510513775',
+  '🎉': '1462513809410494596',
+  '🧬': '1462513906663686236',
+  '📜': '1462513993401766002',
+  '🦕': '1462514079683051622'
+};
+
 /* =========================
    STORAGE
 ========================= */
@@ -456,21 +467,72 @@ client.on('messageReactionAdd', async (reaction, user) => {
   }
 
   if (user.bot) return;
-  if (reaction.message.id !== VERIFICATION_MESSAGE_ID) return;
-  if (reaction.emoji.name !== VERIFICATION_EMOJI) return;
 
   const guild = reaction.message.guild;
   if (!guild) return;
 
-  try {
-    const member = await guild.members.fetch(user.id);
-    const role = guild.roles.cache.get(VERIFIED_ROLE_ID);
-    if (role && !member.roles.cache.has(VERIFIED_ROLE_ID)) {
-      await member.roles.add(role);
-      console.log(`Added verified role to ${user.tag}`);
+  // Verification reaction
+  if (reaction.message.id === VERIFICATION_MESSAGE_ID && reaction.emoji.name === VERIFICATION_EMOJI) {
+    try {
+      const member = await guild.members.fetch(user.id);
+      const role = guild.roles.cache.get(VERIFIED_ROLE_ID);
+      if (role && !member.roles.cache.has(VERIFIED_ROLE_ID)) {
+        await member.roles.add(role);
+        console.log(`Added verified role to ${user.tag}`);
+      }
+    } catch (error) {
+      console.error('Failed to add verified role:', error);
     }
-  } catch (error) {
-    console.error('Failed to add role:', error);
+  }
+
+  // Role assignment reactions
+  if (reaction.message.id === ROLE_REACTION_MESSAGE_ID) {
+    const roleId = ROLE_EMOJI_MAP[reaction.emoji.name];
+    if (roleId) {
+      try {
+        const member = await guild.members.fetch(user.id);
+        const role = guild.roles.cache.get(roleId);
+        if (role && !member.roles.cache.has(roleId)) {
+          await member.roles.add(role);
+          console.log(`Added role ${role.name} to ${user.tag}`);
+        }
+      } catch (error) {
+        console.error('Failed to add role:', error);
+      }
+    }
+  }
+});
+
+client.on('messageReactionRemove', async (reaction, user) => {
+  if (reaction.partial) {
+    try {
+      await reaction.fetch();
+    } catch (error) {
+      console.error('Failed to fetch reaction:', error);
+      return;
+    }
+  }
+
+  if (user.bot) return;
+
+  const guild = reaction.message.guild;
+  if (!guild) return;
+
+  // Only handle remove for role assignment, not verification
+  if (reaction.message.id === ROLE_REACTION_MESSAGE_ID) {
+    const roleId = ROLE_EMOJI_MAP[reaction.emoji.name];
+    if (roleId) {
+      try {
+        const member = await guild.members.fetch(user.id);
+        const role = guild.roles.cache.get(roleId);
+        if (role && member.roles.cache.has(roleId)) {
+          await member.roles.remove(role);
+          console.log(`Removed role ${role.name} from ${user.tag}`);
+        }
+      } catch (error) {
+        console.error('Failed to remove role:', error);
+      }
+    }
   }
 });
 
