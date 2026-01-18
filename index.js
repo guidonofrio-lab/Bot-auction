@@ -356,8 +356,67 @@ client.on('interactionCreate', async interaction => {
     draft.timeout = setTimeout(() => auctionDrafts.delete(interaction.user.id), 60000);
   }
 
+  /* ========= TICKET BUTTONS ========= */
+  if (interaction.isButton() && interaction.customId === 'create_ticket') {
+    await interaction.deferReply({ ephemeral: true });
+
+    const guild = interaction.guild;
+    const user = interaction.user;
+
+    const ticketChannel = await guild.channels.create({
+      name: `ticket-${String(++ticketCounter).padStart(4, '0')}-${user.username}`,
+      type: ChannelType.GuildText,
+      permissionOverwrites: [
+        {
+          id: guild.roles.everyone.id,
+          deny: [PermissionFlagsBits.ViewChannel]
+        },
+        {
+          id: user.id,
+          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+        },
+        {
+          id: MOD_ROLE_ID,
+          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+        },
+        {
+          id: ADMIN_ROLE_ID,
+          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+        },
+        {
+          id: client.user.id,
+          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+        }
+      ]
+    });
+
+    const closeButton = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('close_ticket')
+        .setLabel('Close Ticket')
+        .setStyle(ButtonStyle.Danger)
+    );
+
+    await ticketChannel.send({
+      content: `Ticket created by <@${user.id}>. Staff will assist you shortly.`,
+      components: [closeButton]
+    });
+
+    return interaction.editReply({ content: `✅ Ticket created: ${ticketChannel}`, ephemeral: true });
+  }
+
+  if (interaction.isButton() && interaction.customId === 'close_ticket') {
+    await interaction.deferReply({ ephemeral: true });
+
+    const channel = interaction.channel;
+
+    await interaction.editReply({ content: '✅ Closing ticket...', ephemeral: true });
+
+    await channel.delete().catch(console.error);
+  }
+
   /* ========= BID BUTTONS ========= */
-  if (interaction.isButton()) {
+  if (interaction.isButton() && interaction.customId.includes(':')) {
 
     const [action, auctionId] = interaction.customId.split(':');
     const auction = activeAuctions.get(auctionId);
@@ -507,65 +566,6 @@ client.on('interactionCreate', async interaction => {
       content: `✅ AutoBid enabled up to **${max} ${auction.currency}**`,
       ephemeral: true
     });
-  }
-
-  /* ========= TICKET BUTTONS ========= */
-  if (interaction.isButton() && interaction.customId === 'create_ticket') {
-    await interaction.deferReply({ ephemeral: true });
-
-    const guild = interaction.guild;
-    const user = interaction.user;
-
-    const ticketChannel = await guild.channels.create({
-      name: `ticket-${String(++ticketCounter).padStart(4, '0')}-${user.username}`,
-      type: ChannelType.GuildText,
-      permissionOverwrites: [
-        {
-          id: guild.roles.everyone.id,
-          deny: [PermissionFlagsBits.ViewChannel]
-        },
-        {
-          id: user.id,
-          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
-        },
-        {
-          id: MOD_ROLE_ID,
-          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
-        },
-        {
-          id: ADMIN_ROLE_ID,
-          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
-        },
-        {
-          id: client.user.id,
-          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
-        }
-      ]
-    });
-
-    const closeButton = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId('close_ticket')
-        .setLabel('Close Ticket')
-        .setStyle(ButtonStyle.Danger)
-    );
-
-    await ticketChannel.send({
-      content: `Ticket created by <@${user.id}>. Staff will assist you shortly.`,
-      components: [closeButton]
-    });
-
-    return interaction.editReply({ content: `✅ Ticket created: ${ticketChannel}`, ephemeral: true });
-  }
-
-  if (interaction.isButton() && interaction.customId === 'close_ticket') {
-    await interaction.deferReply({ ephemeral: true });
-
-    const channel = interaction.channel;
-
-    await interaction.editReply({ content: '✅ Closing ticket...', ephemeral: true });
-
-    await channel.delete().catch(console.error);
   }
 });
 
