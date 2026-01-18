@@ -71,7 +71,7 @@ async function registerCommands() {
    READY
 ========================= */
 client.once('ready', async () => {
-  console.log(`Auctioneer ONLINE as ${client.user.tag}`);
+  console.log(`OddMan's BOT ONLINE as ${client.user.tag}`);
   await registerCommands();
 });
 
@@ -463,7 +463,7 @@ function buildAuctionEmbed(data) {
         inline: true
       }
     )
-    .setFooter({ text: 'Auctioneer System' })
+    .setFooter({ text: 'Auction System' })
     .setTimestamp();
 }
 
