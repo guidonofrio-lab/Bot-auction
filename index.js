@@ -88,11 +88,14 @@ const messageDrafts = new Map();
 const ticketDrafts = new Map();
 const sellDrafts = new Map();
 const activeSells = new Map();
+const reviews = new Map(); // reviewId => {sellerId, buyerId, stars, feedback, auctionId?}
+const userStats = new Map(); // userId => {totalStars: 0, reviewCount: 0, reviews: []}
 
 let auctionCounter = 0;
 let ticketCounter = 0;
 let sellCounter = 0;
 let orderCounter = 0;
+let reviewCounter = 1798; // Iniciando antes do 1799 do exemplo
 
 /* =========================
    COMMANDS
@@ -122,6 +125,36 @@ const sellCommand = new SlashCommandBuilder()
   .setName('sell')
   .setDescription('Announce an item for sale (admin only)');
 
+const reviewCommand = new SlashCommandBuilder()
+  .setName('review')
+  .setDescription('Submit a review for a trade')
+  .addUserOption(option =>
+    option.setName('user')
+      .setDescription('The user to review (seller or buyer)')
+      .setRequired(true)
+  )
+  .addIntegerOption(option =>
+    option.setName('stars')
+      .setDescription('Stars (1-5)')
+      .setRequired(true)
+      .setMinValue(1)
+      .setMaxValue(5)
+  )
+  .addStringOption(option =>
+    option.setName('feedback')
+      .setDescription('Feedback text')
+      .setRequired(true)
+  );
+
+const memberStatsCommand = new SlashCommandBuilder()
+  .setName('memberstats')
+  .setDescription('View member stats')
+  .addUserOption(option =>
+    option.setName('user')
+      .setDescription('The user to view stats for (default: yourself)')
+      .setRequired(false)
+  );
+
 /* =========================
    REGISTER COMMANDS
 ========================= */
@@ -129,7 +162,7 @@ async function registerCommands() {
   const rest = new REST({ version: '10' }).setToken(TOKEN);
   await rest.put(
     Routes.applicationGuildCommands(client.user.id, GUILD_ID),
-    { body: [auctionCommand.toJSON(), cancelAuctionCommand.toJSON(), messageCommand.toJSON(), ticketCommand.toJSON(), sellCommand.toJSON()] }
+    { body: [auctionCommand.toJSON(), cancelAuctionCommand.toJSON(), messageCommand.toJSON(), ticketCommand.toJSON(), sellCommand.toJSON(), reviewCommand.toJSON(), memberStatsCommand.toJSON()] }
   );
 }
 
@@ -295,6 +328,79 @@ client.on('interactionCreate', async interaction => {
     });
 
     return interaction.showModal(modal);
+  }
+
+  /* ========= /review ========= */
+  if (interaction.isChatInputCommand() && interaction.commandName === 'review') {
+    const targetUser = interaction.options.getUser('user');
+    const stars = interaction.options.getInteger('stars');
+    const feedback = interaction.options.getString('feedback');
+
+    // Simples validação (pode adicionar mais, como verificar se houve trade recente)
+    if (targetUser.id === interaction.user.id) {
+      return interaction.reply({ content: '❌ You cannot review yourself.', ephemeral: true });
+    }
+
+    const reviewId = ++reviewCounter;
+
+    // Armazenar review (aqui assumindo que o reviewer é o buyer e target é seller, mas como bidirectional, talvez inverter baseado em contexto; por simplicidade, armazenamos como is)
+    reviews.set(reviewId, {
+      reviewerId: interaction.user.id,
+      targetId: targetUser.id,
+      stars,
+      feedback
+    });
+
+    // Atualizar stats do target (quem está sendo avaliado)
+    let stats = userStats.get(targetUser.id) || { totalStars: 0, reviewCount: 0, reviews: [] };
+    stats.totalStars += stars;
+    stats.reviewCount++;
+    stats.reviews.push({ reviewId, stars, feedback, reviewerId: interaction.user.id });
+    userStats.set(targetUser.id, stats);
+
+    // Enviar notificação similar à imagem (assumindo um canal específico para reviews, ou no log channel)
+    const logChannel = await client.channels.fetch(LOG_CHANNEL_ID);
+    const embed = new EmbedBuilder()
+      .setTitle('⭐ | New Review Administered')
+      .addFields(
+        { name: 'Seller:', value: `<@${targetUser.id}>` }, // Assumindo target como seller
+        { name: 'Buyer:', value: `<@${interaction.user.id}>` },
+        { name: 'Review ID:', value: `${reviewId}` },
+        { name: 'Stars:', value: `${'⭐'.repeat(stars)}` },
+        { name: 'Feedback:', value: feedback }
+      )
+      .setColor(0xFFD700)
+      .setTimestamp();
+
+    await logChannel.send({ embeds: [embed] });
+
+    return interaction.reply({ content: `✅ Review submitted successfully! ID: ${reviewId}`, ephemeral: true });
+  }
+
+  /* ========= /memberstats ========= */
+  if (interaction.isChatInputCommand() && interaction.commandName === 'memberstats') {
+    const targetUser = interaction.options.getUser('user') || interaction.user;
+    const stats = userStats.get(targetUser.id);
+
+    if (!stats || stats.reviewCount === 0) {
+      return interaction.reply({ content: `No stats available for <@${targetUser.id}>.`, ephemeral: true });
+    }
+
+    const average = (stats.totalStars / stats.reviewCount).toFixed(1);
+    const embed = new EmbedBuilder()
+      .setTitle(`Member Stats for ${targetUser.username}`)
+      .addFields(
+        { name: 'Average Stars', value: `${average} ⭐` },
+        { name: 'Total Reviews', value: `${stats.reviewCount}` }
+      )
+      .setColor(0x8000FF);
+
+    // Opcional: listar reviews recentes
+    stats.reviews.slice(-5).forEach(rev => {
+      embed.addFields({ name: `Review ${rev.reviewId} from <@${rev.reviewerId}>`, value: `${'⭐'.repeat(rev.stars)} - ${rev.feedback}`, inline: false });
+    });
+
+    return interaction.reply({ embeds: [embed], ephemeral: true });
   }
 
   /* ========= MODAL SUBMIT ========= */
@@ -1064,16 +1170,17 @@ function scheduleAutoBid(auction, lastBidderId) {
 ========================= */
 function buildAuctionEmbed(data) {
 
-  const currentBid = data.currentBid ?? data.bid;
+  const initialBid = data.initialBid ?? data.bid; // Correção para drafts iniciais
+  const currentBid = data.currentBid ?? initialBid;
   const minIncrement = data.minIncrement ?? data.increment;
-  const auctionId = data.auctionId ?? 'N/A'; // Para drafts iniciais, mas como geramos ID antes, sempre terá
+  const auctionId = data.auctionId ?? 'N/A';
 
   return new EmbedBuilder()
     .setTitle(data.item)
     .setDescription(data.description)
     .setColor(0x8000FF)
     .addFields(
-      { name: 'Initial Bid', value: `${data.initialBid} ${data.currency}`, inline: true },
+      { name: 'Initial Bid', value: `${initialBid} ${data.currency}`, inline: true },
       { name: 'Current Bid', value: `${currentBid} ${data.currency}`, inline: true },
       { name: 'Min Increment', value: `${minIncrement} ${data.currency}`, inline: true },
       { name: 'Duration', value: `${data.duration} hours`, inline: true },
@@ -1297,11 +1404,12 @@ async function sendEndDM(userId, auction, isWinner) {
   try {
     const user = await client.users.fetch(userId);
     const channel = await client.channels.fetch(auction.channelId);
-    let msg = `The auction for **${auction.item}** has ended with winning bid **${auction.currentBid} ${auction.currency}**.`;
+    const guild = channel.guild;
+    let msg = `The auction for **${auction.item}** (Description: ${auction.description}) has ended with winning bid **${auction.currentBid} ${auction.currency}**.`;
     if (isWinner) {
-      msg += ` You won! Seller: <@${auction.sellerId}>. Check it in ${channel.url}`;
+      msg += ` You won! Contact the seller <@${auction.sellerId}> to complete the trade. See details in ${guild.name} - ${channel.name}: ${channel.url}`;
     } else {
-      msg += ` Winner: <@${auction.highestBidderId}>. Check it in ${channel.url}`;
+      msg += ` The winner is <@${auction.highestBidderId}>. Contact them to complete the trade. See details in ${guild.name} - ${channel.name}: ${channel.url}`;
     }
     await user.send(msg);
   } catch (error) {
