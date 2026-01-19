@@ -282,12 +282,8 @@ client.on('interactionCreate', async interaction => {
     [
       ['item', 'Item name'],
       ['description', 'Description'],
-      ['pair_ingame', 'Pair Ingame Price (numbers only)'],
-      ['pair_rmt', 'Pair RMT Price (numbers only)'],
-      ['male_ingame', 'Male Ingame Price (numbers only)'],
-      ['male_rmt', 'Male RMT Price (numbers only)'],
-      ['female_ingame', 'Female Ingame Price (numbers only)'],
-      ['female_rmt', 'Female RMT Price (numbers only)'],
+      ['ingame_prices', 'Ingame Prices (Pair: X, Male: Y, Female: Z)'],
+      ['rmt_prices', 'RMT Prices (Pair: X, Male: Y, Female: Z)'],
       ['currency', 'Currency (text only)']
     ].forEach(([id, label]) => {
       modal.addComponents(
@@ -295,7 +291,7 @@ client.on('interactionCreate', async interaction => {
           new TextInputBuilder()
             .setCustomId(id)
             .setLabel(label)
-            .setStyle(id === 'description' ? TextInputStyle.Paragraph : TextInputStyle.Short)
+            .setStyle(id === 'description' || id === 'ingame_prices' || id === 'rmt_prices' ? TextInputStyle.Paragraph : TextInputStyle.Short)
             .setRequired(true)
         )
       );
@@ -398,16 +394,10 @@ client.on('interactionCreate', async interaction => {
   /* ========= SELL MODAL SUBMIT ========= */
   if (interaction.isModalSubmit() && interaction.customId === 'sell_modal') {
 
-    const pairIngame = Number(interaction.fields.getTextInputValue('pair_ingame'));
-    const pairRmt = Number(interaction.fields.getTextInputValue('pair_rmt'));
-    const maleIngame = Number(interaction.fields.getTextInputValue('male_ingame'));
-    const maleRmt = Number(interaction.fields.getTextInputValue('male_rmt'));
-    const femaleIngame = Number(interaction.fields.getTextInputValue('female_ingame'));
-    const femaleRmt = Number(interaction.fields.getTextInputValue('female_rmt'));
     const currency = interaction.fields.getTextInputValue('currency');
 
-    if (isNaN(pairIngame) || isNaN(pairRmt) || isNaN(maleIngame) || isNaN(maleRmt) || isNaN(femaleIngame) || isNaN(femaleRmt) || /\d/.test(currency)) {
-      return interaction.reply({ content: '❌ Invalid values.', ephemeral: true });
+    if (/\d/.test(currency)) {
+      return interaction.reply({ content: '❌ Invalid currency.', ephemeral: true });
     }
 
     sellDrafts.set(interaction.user.id, {
@@ -415,12 +405,8 @@ client.on('interactionCreate', async interaction => {
       channel: interaction.channel,
       item: interaction.fields.getTextInputValue('item'),
       description: interaction.fields.getTextInputValue('description'),
-      pairIngame,
-      pairRmt,
-      maleIngame,
-      maleRmt,
-      femaleIngame,
-      femaleRmt,
+      ingamePrices: interaction.fields.getTextInputValue('ingame_prices'),
+      rmtPrices: interaction.fields.getTextInputValue('rmt_prices'),
       currency,
       interaction,
       timeout: null
@@ -580,7 +566,7 @@ client.on('interactionCreate', async interaction => {
     );
 
     await orderChannel.send({
-      content: `<@${user.id}>, do you want a male, female, or pair? What is the payment method? Item: **${sell.item}**, Description: ${sell.description}, Prices: Pair Ingame: **${sell.pairIngame}**, Pair RMT: **${sell.pairRmt}**, Male Ingame: **${sell.maleIngame}**, Male RMT: **${sell.maleRmt}**, Female Ingame: **${sell.femaleIngame}**, Female RMT: **${sell.femaleRmt}** ${sell.currency}. <@&${STORE_ROLE_ID}>`,
+      content: `<@${user.id}>, do you want a male, female, or pair? What is the payment method? Item: **${sell.item}**, Description: ${sell.description}, Ingame Prices: ${sell.ingamePrices}, RMT Prices: ${sell.rmtPrices} ${sell.currency}. <@&${STORE_ROLE_ID}>`,
       components: [closeButton]
     });
 
@@ -984,12 +970,8 @@ client.on('messageCreate', async message => {
       .setTitle(sellDraft.item)
       .setDescription(sellDraft.description)
       .addFields(
-        { name: 'Pair Ingame', value: `${sellDraft.pairIngame} ${sellDraft.currency}`, inline: true },
-        { name: 'Pair RMT', value: `${sellDraft.pairRmt} ${sellDraft.currency}`, inline: true },
-        { name: 'Male Ingame', value: `${sellDraft.maleIngame} ${sellDraft.currency}`, inline: true },
-        { name: 'Male RMT', value: `${sellDraft.maleRmt} ${sellDraft.currency}`, inline: true },
-        { name: 'Female Ingame', value: `${sellDraft.femaleIngame} ${sellDraft.currency}`, inline: true },
-        { name: 'Female RMT', value: `${sellDraft.femaleRmt} ${sellDraft.currency}`, inline: true }
+        { name: 'Ingame Prices', value: sellDraft.ingamePrices, inline: true },
+        { name: 'RMT Prices', value: sellDraft.rmtPrices, inline: true }
       )
       .setColor(0x8000FF)
       .setTimestamp();
@@ -1014,12 +996,8 @@ client.on('messageCreate', async message => {
       sellerId: sellDraft.seller.id,
       item: sellDraft.item,
       description: sellDraft.description,
-      pairIngame: sellDraft.pairIngame,
-      pairRmt: sellDraft.pairRmt,
-      maleIngame: sellDraft.maleIngame,
-      maleRmt: sellDraft.maleRmt,
-      femaleIngame: sellDraft.femaleIngame,
-      femaleRmt: sellDraft.femaleRmt,
+      ingamePrices: sellDraft.ingamePrices,
+      rmtPrices: sellDraft.rmtPrices,
       currency: sellDraft.currency,
       images: files
     });
@@ -1304,9 +1282,8 @@ async function sendTenMinDMs(auction) {
       const user = await client.users.fetch(bidderId);
       const channel = await client.channels.fetch(auction.channelId);
       await user.send(`The auction for **${auction.item}** is ending in 10 minutes! Check it in ${channel.url}`);
-    } catch (error) {
-      console.error('Failed to send 10min DM:', error);
-    }
+  } catch (error) {
+    console.error('Failed to send 10min DM:', error);
   }
 }
 
