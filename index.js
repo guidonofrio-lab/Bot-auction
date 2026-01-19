@@ -99,11 +99,11 @@ let orderCounter = 0;
 ========================= */
 const auctionCommand = new SlashCommandBuilder()
   .setName('auction')
-  .setDescription('Create a new auction');
+  .setDescription('Send this in the chat to create an auction');
 
 const cancelAuctionCommand = new SlashCommandBuilder()
   .setName('cancel_auction')
-  .setDescription('Cancel an active auction')
+  .setDescription('Cancel an active auction (mod/admin only)')
   .addStringOption(option =>
     option.setName('auction_id')
       .setDescription('The ID of the auction to cancel')
@@ -1287,7 +1287,7 @@ async function sendBidDMToSeller(sellerId, auction, bidAmount, bidderId) {
   try {
     const user = await client.users.fetch(sellerId);
     const channel = await client.channels.fetch(auction.channelId);
-    await user.send(`New bid on your auction for **${auction.item}** in ${channel}: **${bidAmount} ${auction.currency}** by <@${bidderId}>. ${channel.url}`);
+    await user.send(`New bid on your auction for **${auction.item}** in ${channel}: **${bidAmount} ${auction.currency}** by <@${bidderId}>.`);
   } catch (error) {
     console.error('Failed to send bid DM to seller:', error);
   }
