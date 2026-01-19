@@ -77,6 +77,8 @@ const CATEGORY_DURATIONS = {
   '1461829563431784600': [12] // Blueprints
 };
 
+const LOG_CHANNEL_ID = '1461833885120729333';
+
 /* =========================
    STORAGE
 ========================= */
@@ -84,9 +86,13 @@ const auctionDrafts = new Map();
 const activeAuctions = new Map();
 const messageDrafts = new Map();
 const ticketDrafts = new Map();
+const sellDrafts = new Map();
+const activeSells = new Map();
 
 let auctionCounter = 0;
 let ticketCounter = 0;
+let sellCounter = 0;
+let orderCounter = 0;
 
 /* =========================
    COMMANDS
@@ -112,6 +118,10 @@ const ticketCommand = new SlashCommandBuilder()
   .setName('ticket')
   .setDescription('Setup ticket system message (mod/admin only)');
 
+const sellCommand = new SlashCommandBuilder()
+  .setName('sell')
+  .setDescription('Announce an item for sale (admin only)');
+
 /* =========================
    REGISTER COMMANDS
 ========================= */
@@ -119,7 +129,7 @@ async function registerCommands() {
   const rest = new REST({ version: '10' }).setToken(TOKEN);
   await rest.put(
     Routes.applicationGuildCommands(client.user.id, GUILD_ID),
-    { body: [auctionCommand.toJSON(), cancelAuctionCommand.toJSON(), messageCommand.toJSON(), ticketCommand.toJSON()] }
+    { body: [auctionCommand.toJSON(), cancelAuctionCommand.toJSON(), messageCommand.toJSON(), ticketCommand.toJSON(), sellCommand.toJSON()] }
   );
 }
 
@@ -256,6 +266,37 @@ client.on('interactionCreate', async interaction => {
     return interaction.showModal(modal);
   }
 
+  /* ========= /sell ========= */
+  if (interaction.isChatInputCommand() && interaction.commandName === 'sell') {
+
+    if (!interaction.member.roles.cache.has(ADMIN_ROLE_ID)) {
+      return interaction.reply({ content: '❌ This command is exclusive for admins.', ephemeral: true });
+    }
+
+    const modal = new ModalBuilder()
+      .setCustomId('sell_modal')
+      .setTitle('Announce Sale');
+
+    [
+      ['item', 'Item name'],
+      ['description', 'Description'],
+      ['price', 'Price (numbers only)'],
+      ['currency', 'Currency (text only)']
+    ].forEach(([id, label]) => {
+      modal.addComponents(
+        new ActionRowBuilder().addComponents(
+          new TextInputBuilder()
+            .setCustomId(id)
+            .setLabel(label)
+            .setStyle(id === 'description' ? TextInputStyle.Paragraph : TextInputStyle.Short)
+            .setRequired(true)
+        )
+      );
+    });
+
+    return interaction.showModal(modal);
+  }
+
   /* ========= MODAL SUBMIT ========= */
   if (interaction.isModalSubmit() && interaction.customId === 'auction_modal') {
 
@@ -345,6 +386,36 @@ client.on('interactionCreate', async interaction => {
       await sendTicketEmbed(draft);
       ticketDrafts.delete(interaction.user.id);
     }, 60000);
+  }
+
+  /* ========= SELL MODAL SUBMIT ========= */
+  if (interaction.isModalSubmit() && interaction.customId === 'sell_modal') {
+
+    const price = Number(interaction.fields.getTextInputValue('price'));
+    const currency = interaction.fields.getTextInputValue('currency');
+
+    if (isNaN(price) || /\d/.test(currency)) {
+      return interaction.reply({ content: '❌ Invalid values.', ephemeral: true });
+    }
+
+    sellDrafts.set(interaction.user.id, {
+      seller: interaction.user,
+      channel: interaction.channel,
+      item: interaction.fields.getTextInputValue('item'),
+      description: interaction.fields.getTextInputValue('description'),
+      price,
+      currency,
+      interaction,
+      timeout: null
+    });
+
+    await interaction.reply({
+      content: '📸 Send sale image(s) now (60 seconds)',
+      ephemeral: true
+    });
+
+    const draft = sellDrafts.get(interaction.user.id);
+    draft.timeout = setTimeout(() => sellDrafts.delete(interaction.user.id), 60000);
   }
 
   /* ========= DURATION ========= */
@@ -437,6 +508,74 @@ client.on('interactionCreate', async interaction => {
     const channel = interaction.channel;
 
     await interaction.editReply({ content: '✅ Closing ticket...', ephemeral: true });
+
+    await channel.delete().catch(console.error);
+  }
+
+  /* ========= SELL BUTTON ========= */
+  if (interaction.isButton() && interaction.customId.startsWith('buy_item:')) {
+
+    const sellId = interaction.customId.split(':')[1];
+    const sell = activeSells.get(sellId);
+
+    if (!sell) {
+      return interaction.reply({ content: '❌ Sale inactive.', ephemeral: true });
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+
+    const guild = interaction.guild;
+    const user = interaction.user;
+
+    const orderChannel = await guild.channels.create({
+      name: `order-${String(++orderCounter).padStart(4, '0')}-${user.username}`,
+      type: ChannelType.GuildText,
+      parent: TICKET_CATEGORY_ID,
+      permissionOverwrites: [
+        {
+          id: guild.roles.everyone.id,
+          deny: [PermissionFlagsBits.ViewChannel]
+        },
+        {
+          id: user.id,
+          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+        },
+        {
+          id: MOD_ROLE_ID,
+          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+        },
+        {
+          id: ADMIN_ROLE_ID,
+          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+        },
+        {
+          id: client.user.id,
+          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+        }
+      ]
+    });
+
+    const closeButton = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('close_order')
+        .setLabel('Close Order')
+        .setStyle(ButtonStyle.Danger)
+    );
+
+    await orderChannel.send({
+      content: `<@${user.id}>, do you want a male, female, or pair? What is the payment method? Item: **${sell.item}**, Description: ${sell.description}, Price: **${sell.price} ${sell.currency}**. @oddmanplay`,
+      components: [closeButton]
+    });
+
+    return interaction.editReply({ content: `✅ Order created: ${orderChannel}`, ephemeral: true });
+  }
+
+  if (interaction.isButton() && interaction.customId === 'close_order') {
+    await interaction.deferReply({ ephemeral: true });
+
+    const channel = interaction.channel;
+
+    await interaction.editReply({ content: '✅ Closing order...', ephemeral: true });
 
     await channel.delete().catch(console.error);
   }
@@ -596,7 +735,6 @@ client.on('interactionCreate', async interaction => {
     // se leilão vazio, assume imediatamente
     if (!auction.hasBids) {
       auction.currentBid = auction.initialBid;
-      auction.highestBidderId = interaction.user.id;
       auction.hasBids = true;
 
       await interaction.channel.send(
@@ -806,6 +944,61 @@ client.on('messageCreate', async message => {
     await sendTicketEmbed({ ...ticketDraft, images: files });
 
     ticketDrafts.delete(message.author.id);
+    return;
+  }
+
+  const sellDraft = sellDrafts.get(message.author.id);
+  if (sellDraft && message.channel.id === sellDraft.channel.id && message.attachments.size > 0) {
+    if (sellDraft.timeout) clearTimeout(sellDraft.timeout);
+
+    const files = [];
+    for (const img of message.attachments.values()) {
+      const res = await fetch(img.url);
+      const buffer = Buffer.from(await res.arrayBuffer());
+      files.push({ attachment: buffer, name: img.name || 'image.png' });
+    }
+
+    await message.delete().catch(() => null);
+    await sellDraft.interaction.deleteReply().catch(() => null);
+
+    const sellId = `sell_${Date.now()}`;
+
+    const embed = new EmbedBuilder()
+      .setTitle(sellDraft.item)
+      .setDescription(sellDraft.description)
+      .addFields(
+        { name: 'Price', value: `${sellDraft.price} ${sellDraft.currency}`, inline: true }
+      )
+      .setColor(0x8000FF)
+      .setTimestamp();
+
+    const buttons = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`buy_item:${sellId}`)
+        .setLabel('Buy this item')
+        .setStyle(ButtonStyle.Success)
+    );
+
+    const sellMessage = await sellDraft.channel.send({
+      files,
+      embeds: [embed],
+      components: [buttons]
+    });
+
+    activeSells.set(sellId, {
+      sellId,
+      messageId: sellMessage.id,
+      channelId: sellMessage.channel.id,
+      sellerId: sellDraft.seller.id,
+      item: sellDraft.item,
+      description: sellDraft.description,
+      price: sellDraft.price,
+      currency: sellDraft.currency,
+      images: files
+    });
+
+    sellDrafts.delete(message.author.id);
+    return;
   }
 });
 
@@ -961,6 +1154,24 @@ async function endAuction(auctionId) {
     sendEndDM(auction.sellerId, auction, false);
   }
 
+  // Send log to log channel
+  const logChannel = await client.channels.fetch(LOG_CHANNEL_ID);
+  const logEmbed = new EmbedBuilder()
+    .setTitle(`Auction Log: ${auction.item}`)
+    .setDescription(auction.description)
+    .addFields(
+      { name: 'Seller', value: `<@${auction.sellerId}>`, inline: true },
+      { name: 'Duration', value: `${auction.duration} hours`, inline: true },
+      { name: 'Initial Bid', value: `${auction.initialBid} ${auction.currency}`, inline: true },
+      { name: 'Final Bid', value: `${auction.currentBid} ${auction.currency}`, inline: true },
+      { name: 'Winner', value: auction.highestBidderId ? `<@${auction.highestBidderId}>` : 'No bids', inline: true },
+      { name: 'Channel', value: `<#${auction.channelId}>`, inline: true }
+    )
+    .setColor(0x8000FF)
+    .setTimestamp();
+
+  await logChannel.send({ embeds: [logEmbed] });
+
   // Remove o leilão ativo (mas a mensagem permanece)
   activeAuctions.delete(auctionId);
 }
@@ -1065,7 +1276,7 @@ async function sendTenMinDMs(auction) {
     try {
       const user = await client.users.fetch(bidderId);
       const channel = await client.channels.fetch(auction.channelId);
-      await user.send(`The auction for **${auction.item}** in ${channel} is ending in 10 minutes! ${channel.url}`);
+      await user.send(`The auction for **${auction.item}** is ending in 10 minutes! Check it in ${channel.url}`);
     } catch (error) {
       console.error('Failed to send 10min DM:', error);
     }
@@ -1086,13 +1297,12 @@ async function sendEndDM(userId, auction, isWinner) {
   try {
     const user = await client.users.fetch(userId);
     const channel = await client.channels.fetch(auction.channelId);
-    let msg = `The auction in ${channel} for **${auction.item}** has ended with winning bid **${auction.currentBid} ${auction.currency}**.`;
+    let msg = `The auction for **${auction.item}** has ended with winning bid **${auction.currentBid} ${auction.currency}**.`;
     if (isWinner) {
-      msg += ` You won! Seller: <@${auction.sellerId}>.`;
+      msg += ` You won! Seller: <@${auction.sellerId}>. Check it in ${channel.url}`;
     } else {
-      msg += ` Winner: <@${auction.highestBidderId}>.`;
+      msg += ` Winner: <@${auction.highestBidderId}>. Check it in ${channel.url}`;
     }
-    msg += ` ${channel.url}`;
     await user.send(msg);
   } catch (error) {
     console.error('Failed to send end DM:', error);
