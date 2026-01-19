@@ -34,9 +34,10 @@ const client = new Client({
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
     GatewayIntentBits.GuildMembers,
-    GatewayIntentBits.GuildMessageReactions
+    GatewayIntentBits.GuildMessageReactions,
+    GatewayIntentBits.DirectMessages
   ],
-  partials: [Partials.Message, Partials.Channel, Partials.Reaction]
+  partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.User]
 });
 
 /* =========================
@@ -68,6 +69,13 @@ const ROLE_EMOJI_MAP = {
 };
 
 const TICKET_CATEGORY_ID = '1462602043347828746';
+
+const CATEGORY_DURATIONS = {
+  '1461782523620098233': [12, 24, 36], // RMT
+  '1461830930640539762': [12, 24, 36, 48], // Base
+  '1461787386550816869': [12, 24], // Ingame
+  '1461829563431784600': [12] // Blueprints
+};
 
 /* =========================
    STORAGE
@@ -180,9 +188,11 @@ client.on('interactionCreate', async interaction => {
       return interaction.reply({ content: '❌ No active auction found with that ID.', ephemeral: true });
     }
 
-    // Cancelar o timeout de fim
+    // Cancelar timeouts
     if (auction.endTimeout) clearTimeout(auction.endTimeout);
     if (auction.autoBidTimeout) clearTimeout(auction.autoBidTimeout);
+    if (auction.reminderTimeouts) auction.reminderTimeouts.forEach(t => clearTimeout(t));
+    if (auction.tenMinDmTimeout) clearTimeout(auction.tenMinDmTimeout);
 
     // Deletar a mensagem do leilão
     const channel = await client.channels.fetch(auction.channelId);
@@ -347,6 +357,13 @@ client.on('interactionCreate', async interaction => {
       return interaction.reply({ content: '❌ Invalid duration.', ephemeral: true });
     }
 
+    // Validar duração com base na categoria
+    const categoryId = draft.channel.parentId;
+    const allowedDurations = CATEGORY_DURATIONS[categoryId] || [];
+    if (!allowedDurations.includes(durationHours)) {
+      return interaction.reply({ content: '❌ This duration is not allowed in this channel.', ephemeral: true });
+    }
+
     draft.duration = durationHours;
 
     await interaction.update({
@@ -432,6 +449,8 @@ client.on('interactionCreate', async interaction => {
       return interaction.reply({ content: '❌ Seller cannot bid.', ephemeral: true });
     }
 
+    const previousHighest = auction.highestBidderId;
+
     /* ===== BID MIN ===== */
     if (action === 'bid_min') {
 
@@ -445,10 +464,15 @@ client.on('interactionCreate', async interaction => {
       }
 
       auction.highestBidderId = interaction.user.id;
+      auction.bidders.add(interaction.user.id);
 
       await interaction.channel.send(
         `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
       );
+
+      if (previousHighest && previousHighest !== interaction.user.id) {
+        sendOutbidDM(previousHighest, auction);
+      }
 
       checkAntiSniper(auction);
       scheduleAutoBid(auction, interaction.user.id);
@@ -513,6 +537,8 @@ client.on('interactionCreate', async interaction => {
 
     await interaction.deferReply({ ephemeral: true });
 
+    const previousHighest = auction.highestBidderId;
+
     if (!auction.hasBids) {
       auction.currentBid = amount;
       auction.hasBids = true;
@@ -521,10 +547,15 @@ client.on('interactionCreate', async interaction => {
     }
 
     auction.highestBidderId = interaction.user.id;
+    auction.bidders.add(interaction.user.id);
 
     await interaction.channel.send(
       `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
     );
+
+    if (previousHighest && previousHighest !== interaction.user.id) {
+      sendOutbidDM(previousHighest, auction);
+    }
 
     checkAntiSniper(auction);
     scheduleAutoBid(auction, interaction.user.id);
@@ -545,6 +576,7 @@ client.on('interactionCreate', async interaction => {
     }
 
     auction.autoBids.set(interaction.user.id, max);
+    auction.bidders.add(interaction.user.id);
 
     // se já tem lances e não é o líder, agenda reação
     if (auction.hasBids && auction.highestBidderId !== interaction.user.id) {
@@ -656,12 +688,11 @@ client.on('messageReactionRemove', async (reaction, user) => {
 });
 
 /* =========================
-   IMAGE HANDLER FOR AUCTION
+   IMAGE HANDLER
 ========================= */
 client.on('messageCreate', async message => {
   if (message.author.bot) return;
 
-  // Handler para auction images
   const auctionDraft = auctionDrafts.get(message.author.id);
   if (auctionDraft && message.channel.id === auctionDraft.channel.id && message.attachments.size > 0) {
     if (auctionDraft.timeout) clearTimeout(auctionDraft.timeout);
@@ -690,7 +721,7 @@ client.on('messageCreate', async message => {
     const endTime = Date.now() + (auctionDraft.duration * 60 * 60 * 1000);
     const endTimeout = setTimeout(() => endAuction(auctionId), auctionDraft.duration * 60 * 60 * 1000);
 
-    activeAuctions.set(auctionId, {
+    const auction = {
       auctionId,
       messageId: auctionMessage.id,
       channelId: auctionMessage.channel.id,
@@ -709,14 +740,19 @@ client.on('messageCreate', async message => {
       description: auctionDraft.description,
       duration: auctionDraft.duration,
       endTime,
-      endTimeout
-    });
+      endTimeout,
+      reminderTimeouts: [],
+      tenMinDmTimeout: null,
+      bidders: new Set()
+    };
+
+    scheduleReminders(auction);
+    activeAuctions.set(auctionId, auction);
 
     auctionDrafts.delete(message.author.id);
     return;
   }
 
-  // Handler para message images (ou sem images, mas permite attachments)
   const messageDraft = messageDrafts.get(message.author.id);
   if (messageDraft && message.channel.id === messageDraft.channel.id) {
     if (messageDraft.timeout) clearTimeout(messageDraft.timeout);
@@ -739,7 +775,6 @@ client.on('messageCreate', async message => {
     return;
   }
 
-  // Handler para ticket images (ou sem images)
   const ticketDraft = ticketDrafts.get(message.author.id);
   if (ticketDraft && message.channel.id === ticketDraft.channel.id) {
     if (ticketDraft.timeout) clearTimeout(ticketDraft.timeout);
@@ -786,6 +821,8 @@ function scheduleAutoBid(auction, lastBidderId) {
 
     if (!bestUser) return;
 
+    const previousHighest = auction.highestBidderId;
+
     const nextBid = auction.hasBids
       ? auction.currentBid + auction.minIncrement
       : auction.initialBid;
@@ -795,11 +832,16 @@ function scheduleAutoBid(auction, lastBidderId) {
     auction.currentBid = nextBid;
     auction.highestBidderId = bestUser;
     auction.hasBids = true;
+    auction.bidders.add(bestUser);
 
     const channel = await client.channels.fetch(auction.channelId);
     await channel.send(
       `<@${bestUser}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
     );
+
+    if (previousHighest && previousHighest !== bestUser) {
+      sendOutbidDM(previousHighest, auction);
+    }
 
     checkAntiSniper(auction);
     await repostAuction(auction);
@@ -875,6 +917,12 @@ function checkAntiSniper(auction) {
     auction.endTime += SNIPER_EXTENSION;
     clearTimeout(auction.endTimeout);
     auction.endTimeout = setTimeout(() => endAuction(auction.auctionId), auction.endTime - Date.now());
+
+    // Cancelar e reagendar reminders
+    auction.reminderTimeouts.forEach(t => clearTimeout(t));
+    auction.reminderTimeouts = [];
+    if (auction.tenMinDmTimeout) clearTimeout(auction.tenMinDmTimeout);
+    scheduleReminders(auction);
   }
 }
 
@@ -885,8 +933,11 @@ async function endAuction(auctionId) {
   const channel = await client.channels.fetch(auction.channelId);
   if (auction.hasBids) {
     await channel.send(`🏁 Auction ended! Winner: <@${auction.highestBidderId}> with **${auction.currentBid} ${auction.currency}**.`);
+    sendEndDM(auction.highestBidderId, auction, true);
+    sendEndDM(auction.sellerId, auction, false);
   } else {
     await channel.send('🏁 Auction ended with no bids.');
+    sendEndDM(auction.sellerId, auction, false);
   }
 
   // Remove o leilão ativo (mas a mensagem permanece)
@@ -925,6 +976,92 @@ async function sendTicketEmbed(draft) {
     embeds: [embed],
     components: [buttons]
   });
+}
+
+function scheduleReminders(auction) {
+  const durationMs = auction.duration * 60 * 60 * 1000;
+  const reminders = [];
+
+  switch (auction.duration) {
+    case 12:
+      reminders.push({ time: durationMs / 2, text: '6 hours' }); // 6h
+      reminders.push({ time: 30 * 60 * 1000, text: '30 minutes' }); // 30min
+      break;
+    case 24:
+      reminders.push({ time: durationMs / 2, text: '12 hours' }); // 12h
+      reminders.push({ time: durationMs / 4, text: '6 hours' }); // 6h
+      reminders.push({ time: 30 * 60 * 1000, text: '30 minutes' }); // 30min
+      break;
+    case 36:
+      reminders.push({ time: 24 * 60 * 60 * 1000, text: '24 hours' }); // 24h
+      reminders.push({ time: 12 * 60 * 60 * 1000, text: '12 hours' }); // 12h
+      reminders.push({ time: 6 * 60 * 60 * 1000, text: '6 hours' }); // 6h
+      reminders.push({ time: 30 * 60 * 1000, text: '30 minutes' }); // 30min
+      break;
+    case 48:
+      reminders.push({ time: 36 * 60 * 60 * 1000, text: '36 hours' }); // 36h
+      reminders.push({ time: 24 * 60 * 60 * 1000, text: '24 hours' }); // 24h
+      reminders.push({ time: 12 * 60 * 60 * 1000, text: '12 hours' }); // 12h
+      reminders.push({ time: 6 * 60 * 60 * 1000, text: '6 hours' }); // 6h
+      reminders.push({ time: 30 * 60 * 1000, text: '30 minutes' }); // 30min
+      break;
+  }
+
+  reminders.forEach(rem => {
+    const timeoutMs = auction.endTime - Date.now() - rem.time;
+    if (timeoutMs > 0) {
+      const t = setTimeout(async () => {
+        const channel = await client.channels.fetch(auction.channelId);
+        await channel.send(`<@&${AUCTION_ROLE_ID}> Auction for **${auction.item}** ending in ${rem.text}!`);
+      }, timeoutMs);
+      auction.reminderTimeouts.push(t);
+    }
+  });
+
+  // Schedule 10min DM to bidders
+  const tenMinMs = auction.endTime - Date.now() - 10 * 60 * 1000;
+  if (tenMinMs > 0) {
+    auction.tenMinDmTimeout = setTimeout(() => sendTenMinDMs(auction), tenMinMs);
+  }
+}
+
+async function sendOutbidDM(userId, auction) {
+  try {
+    const user = await client.users.fetch(userId);
+    const channel = await client.channels.fetch(auction.channelId);
+    await user.send(`Your bid on **${auction.item}** in ${channel} was outbid. Check it out: ${channel.url}`);
+  } catch (error) {
+    console.error('Failed to send outbid DM:', error);
+  }
+}
+
+async function sendTenMinDMs(auction) {
+  for (const bidderId of auction.bidders) {
+    try {
+      const user = await client.users.fetch(bidderId);
+      const channel = await client.channels.fetch(auction.channelId);
+      await user.send(`The auction for **${auction.item}** in ${channel} is ending in 10 minutes! ${channel.url}`);
+    } catch (error) {
+      console.error('Failed to send 10min DM:', error);
+    }
+  }
+}
+
+async function sendEndDM(userId, auction, isWinner) {
+  try {
+    const user = await client.users.fetch(userId);
+    const channel = await client.channels.fetch(auction.channelId);
+    let msg = `The auction in ${channel} for **${auction.item}** has ended. Winning bid: **${auction.currentBid} ${auction.currency}**.`;
+    if (isWinner) {
+      msg += ` You won! Seller: <@${auction.sellerId}>.`;
+    } else {
+      msg += ` Winner: <@${auction.highestBidderId}>.`;
+    }
+    msg += ` ${channel.url}`;
+    await user.send(msg);
+  } catch (error) {
+    console.error('Failed to send end DM:', error);
+  }
 }
 
 /* =========================
