@@ -67,6 +67,8 @@ const ROLE_EMOJI_MAP = {
   '🦕': '1462514079683051622'
 };
 
+const TICKET_CATEGORY_ID = '1462602043347828746';
+
 /* =========================
    STORAGE
 ========================= */
@@ -366,6 +368,7 @@ client.on('interactionCreate', async interaction => {
     const ticketChannel = await guild.channels.create({
       name: `ticket-${String(++ticketCounter).padStart(4, '0')}-${user.username}`,
       type: ChannelType.GuildText,
+      parent: TICKET_CATEGORY_ID,
       permissionOverwrites: [
         {
           id: guild.roles.everyone.id,
