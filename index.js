@@ -79,6 +79,8 @@ const CATEGORY_DURATIONS = {
 
 const LOG_CHANNEL_ID = '1461833885120729333';
 
+const STORE_ROLE_ID = '1462649101496614975';
+
 /* =========================
    STORAGE
 ========================= */
@@ -280,7 +282,12 @@ client.on('interactionCreate', async interaction => {
     [
       ['item', 'Item name'],
       ['description', 'Description'],
-      ['price', 'Price (numbers only)'],
+      ['pair_ingame', 'Pair Ingame Price (numbers only)'],
+      ['pair_rmt', 'Pair RMT Price (numbers only)'],
+      ['male_ingame', 'Male Ingame Price (numbers only)'],
+      ['male_rmt', 'Male RMT Price (numbers only)'],
+      ['female_ingame', 'Female Ingame Price (numbers only)'],
+      ['female_rmt', 'Female RMT Price (numbers only)'],
       ['currency', 'Currency (text only)']
     ].forEach(([id, label]) => {
       modal.addComponents(
@@ -391,10 +398,15 @@ client.on('interactionCreate', async interaction => {
   /* ========= SELL MODAL SUBMIT ========= */
   if (interaction.isModalSubmit() && interaction.customId === 'sell_modal') {
 
-    const price = Number(interaction.fields.getTextInputValue('price'));
+    const pairIngame = Number(interaction.fields.getTextInputValue('pair_ingame'));
+    const pairRmt = Number(interaction.fields.getTextInputValue('pair_rmt'));
+    const maleIngame = Number(interaction.fields.getTextInputValue('male_ingame'));
+    const maleRmt = Number(interaction.fields.getTextInputValue('male_rmt'));
+    const femaleIngame = Number(interaction.fields.getTextInputValue('female_ingame'));
+    const femaleRmt = Number(interaction.fields.getTextInputValue('female_rmt'));
     const currency = interaction.fields.getTextInputValue('currency');
 
-    if (isNaN(price) || /\d/.test(currency)) {
+    if (isNaN(pairIngame) || isNaN(pairRmt) || isNaN(maleIngame) || isNaN(maleRmt) || isNaN(femaleIngame) || isNaN(femaleRmt) || /\d/.test(currency)) {
       return interaction.reply({ content: '❌ Invalid values.', ephemeral: true });
     }
 
@@ -403,7 +415,12 @@ client.on('interactionCreate', async interaction => {
       channel: interaction.channel,
       item: interaction.fields.getTextInputValue('item'),
       description: interaction.fields.getTextInputValue('description'),
-      price,
+      pairIngame,
+      pairRmt,
+      maleIngame,
+      maleRmt,
+      femaleIngame,
+      femaleRmt,
       currency,
       interaction,
       timeout: null
@@ -563,7 +580,7 @@ client.on('interactionCreate', async interaction => {
     );
 
     await orderChannel.send({
-      content: `<@${user.id}>, do you want a male, female, or pair? What is the payment method? Item: **${sell.item}**, Description: ${sell.description}, Price: **${sell.price} ${sell.currency}**. @oddmanplay`,
+      content: `<@${user.id}>, do you want a male, female, or pair? What is the payment method? Item: **${sell.item}**, Description: ${sell.description}, Prices: Pair Ingame: **${sell.pairIngame}**, Pair RMT: **${sell.pairRmt}**, Male Ingame: **${sell.maleIngame}**, Male RMT: **${sell.maleRmt}**, Female Ingame: **${sell.femaleIngame}**, Female RMT: **${sell.femaleRmt}** ${sell.currency}. <@&${STORE_ROLE_ID}>`,
       components: [closeButton]
     });
 
@@ -967,7 +984,12 @@ client.on('messageCreate', async message => {
       .setTitle(sellDraft.item)
       .setDescription(sellDraft.description)
       .addFields(
-        { name: 'Price', value: `${sellDraft.price} ${sellDraft.currency}`, inline: true }
+        { name: 'Pair Ingame', value: `${sellDraft.pairIngame} ${sellDraft.currency}`, inline: true },
+        { name: 'Pair RMT', value: `${sellDraft.pairRmt} ${sellDraft.currency}`, inline: true },
+        { name: 'Male Ingame', value: `${sellDraft.maleIngame} ${sellDraft.currency}`, inline: true },
+        { name: 'Male RMT', value: `${sellDraft.maleRmt} ${sellDraft.currency}`, inline: true },
+        { name: 'Female Ingame', value: `${sellDraft.femaleIngame} ${sellDraft.currency}`, inline: true },
+        { name: 'Female RMT', value: `${sellDraft.femaleRmt} ${sellDraft.currency}`, inline: true }
       )
       .setColor(0x8000FF)
       .setTimestamp();
@@ -992,7 +1014,12 @@ client.on('messageCreate', async message => {
       sellerId: sellDraft.seller.id,
       item: sellDraft.item,
       description: sellDraft.description,
-      price: sellDraft.price,
+      pairIngame: sellDraft.pairIngame,
+      pairRmt: sellDraft.pairRmt,
+      maleIngame: sellDraft.maleIngame,
+      maleRmt: sellDraft.maleRmt,
+      femaleIngame: sellDraft.femaleIngame,
+      femaleRmt: sellDraft.femaleRmt,
       currency: sellDraft.currency,
       images: files
     });
