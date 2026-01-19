@@ -79,8 +79,6 @@ const CATEGORY_DURATIONS = {
 
 const LOG_CHANNEL_ID = '1461833885120729333';
 
-const STORE_ROLE_ID = '1462649101496614975';
-
 /* =========================
    STORAGE
 ========================= */
@@ -282,8 +280,7 @@ client.on('interactionCreate', async interaction => {
     [
       ['item', 'Item name'],
       ['description', 'Description'],
-      ['ingame_prices', 'Ingame Prices (Pair: X, Male: Y, Female: Z)'],
-      ['rmt_prices', 'RMT Prices (Pair: X, Male: Y, Female: Z)'],
+      ['price', 'Price (numbers only)'],
       ['currency', 'Currency (text only)']
     ].forEach(([id, label]) => {
       modal.addComponents(
@@ -291,7 +288,7 @@ client.on('interactionCreate', async interaction => {
           new TextInputBuilder()
             .setCustomId(id)
             .setLabel(label)
-            .setStyle(id === 'description' || id === 'ingame_prices' || id === 'rmt_prices' ? TextInputStyle.Paragraph : TextInputStyle.Short)
+            .setStyle(id === 'description' ? TextInputStyle.Paragraph : TextInputStyle.Short)
             .setRequired(true)
         )
       );
@@ -394,10 +391,11 @@ client.on('interactionCreate', async interaction => {
   /* ========= SELL MODAL SUBMIT ========= */
   if (interaction.isModalSubmit() && interaction.customId === 'sell_modal') {
 
+    const price = Number(interaction.fields.getTextInputValue('price'));
     const currency = interaction.fields.getTextInputValue('currency');
 
-    if (/\d/.test(currency)) {
-      return interaction.reply({ content: '❌ Invalid currency.', ephemeral: true });
+    if (isNaN(price) || /\d/.test(currency)) {
+      return interaction.reply({ content: '❌ Invalid values.', ephemeral: true });
     }
 
     sellDrafts.set(interaction.user.id, {
@@ -405,8 +403,7 @@ client.on('interactionCreate', async interaction => {
       channel: interaction.channel,
       item: interaction.fields.getTextInputValue('item'),
       description: interaction.fields.getTextInputValue('description'),
-      ingamePrices: interaction.fields.getTextInputValue('ingame_prices'),
-      rmtPrices: interaction.fields.getTextInputValue('rmt_prices'),
+      price,
       currency,
       interaction,
       timeout: null
@@ -566,7 +563,7 @@ client.on('interactionCreate', async interaction => {
     );
 
     await orderChannel.send({
-      content: `<@${user.id}>, do you want a male, female, or pair? What is the payment method? Item: **${sell.item}**, Description: ${sell.description}, Ingame Prices: ${sell.ingamePrices}, RMT Prices: ${sell.rmtPrices} ${sell.currency}. <@&${STORE_ROLE_ID}>`,
+      content: `<@${user.id}>, do you want a male, female, or pair? What is the payment method? Item: **${sell.item}**, Description: ${sell.description}, Price: **${sell.price} ${sell.currency}**. @oddmanplay`,
       components: [closeButton]
     });
 
@@ -970,8 +967,7 @@ client.on('messageCreate', async message => {
       .setTitle(sellDraft.item)
       .setDescription(sellDraft.description)
       .addFields(
-        { name: 'Ingame Prices', value: sellDraft.ingamePrices, inline: true },
-        { name: 'RMT Prices', value: sellDraft.rmtPrices, inline: true }
+        { name: 'Price', value: `${sellDraft.price} ${sellDraft.currency}`, inline: true }
       )
       .setColor(0x8000FF)
       .setTimestamp();
@@ -996,8 +992,7 @@ client.on('messageCreate', async message => {
       sellerId: sellDraft.seller.id,
       item: sellDraft.item,
       description: sellDraft.description,
-      ingamePrices: sellDraft.ingamePrices,
-      rmtPrices: sellDraft.rmtPrices,
+      price: sellDraft.price,
       currency: sellDraft.currency,
       images: files
     });
@@ -1282,8 +1277,9 @@ async function sendTenMinDMs(auction) {
       const user = await client.users.fetch(bidderId);
       const channel = await client.channels.fetch(auction.channelId);
       await user.send(`The auction for **${auction.item}** is ending in 10 minutes! Check it in ${channel.url}`);
-  } catch (error) {
-    console.error('Failed to send 10min DM:', error);
+    } catch (error) {
+      console.error('Failed to send 10min DM:', error);
+    }
   }
 }
 
