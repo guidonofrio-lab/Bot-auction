@@ -283,6 +283,7 @@ client.on('interactionCreate', async interaction => {
       .setCustomId('auction_duration')
       .setPlaceholder('Select duration')
       .addOptions(
+        { label: '30 Minutes (mod/admin only)', value: '0.5' },
         { label: '12 Hours', value: '12' },
         { label: '24 Hours', value: '24' },
         { label: '36 Hours', value: '36' },
@@ -353,15 +354,20 @@ client.on('interactionCreate', async interaction => {
     if (!draft) return;
 
     const durationHours = Number(interaction.values[0]);
-    if (![12, 24, 36, 48].includes(durationHours)) {
-      return interaction.reply({ content: '❌ Invalid duration.', ephemeral: true });
-    }
 
-    // Validar duração com base na categoria
-    const categoryId = draft.channel.parentId;
-    const allowedDurations = CATEGORY_DURATIONS[categoryId] || [];
-    if (!allowedDurations.includes(durationHours)) {
-      return interaction.reply({ content: '❌ This duration is not allowed in this channel.', ephemeral: true });
+    if (durationHours === 0.5) {
+      if (!interaction.member.roles.cache.has(MOD_ROLE_ID) && !interaction.member.roles.cache.has(ADMIN_ROLE_ID)) {
+        return interaction.reply({ content: '❌ 30 minutes auctions are exclusive for mods and admins.', ephemeral: true });
+      }
+    } else if (![12, 24, 36, 48].includes(durationHours)) {
+      return interaction.reply({ content: '❌ Invalid duration.', ephemeral: true });
+    } else {
+      // Validar duração com base na categoria para durations normais
+      const categoryId = draft.channel.parentId;
+      const allowedDurations = CATEGORY_DURATIONS[categoryId] || [];
+      if (!allowedDurations.includes(durationHours)) {
+        return interaction.reply({ content: '❌ This duration is not allowed in this channel.', ephemeral: true });
+      }
     }
 
     draft.duration = durationHours;
@@ -418,7 +424,7 @@ client.on('interactionCreate', async interaction => {
     );
 
     await ticketChannel.send({
-      content: `Ticket created by <@${user.id}>. Staff will assist you shortly.`,
+      content: `<@${user.id}>, please describe what you need here and the staff will assist you shortly.`,
       components: [closeButton]
     });
 
@@ -983,6 +989,10 @@ function scheduleReminders(auction) {
   const reminders = [];
 
   switch (auction.duration) {
+    case 0.5:
+      reminders.push({ time: 15 * 60 * 1000, text: '15 minutes' }); // 15min
+      reminders.push({ time: 5 * 60 * 1000, text: '5 minutes' }); // 5min
+      break;
     case 12:
       reminders.push({ time: durationMs / 2, text: '6 hours' }); // 6h
       reminders.push({ time: 30 * 60 * 1000, text: '30 minutes' }); // 30min
@@ -1029,7 +1039,7 @@ async function sendOutbidDM(userId, auction) {
   try {
     const user = await client.users.fetch(userId);
     const channel = await client.channels.fetch(auction.channelId);
-    await user.send(`Your bid on **${auction.item}** in ${channel} was outbid. Check it out: ${channel.url}`);
+    await user.send(`Your bid on **${auction.item}** was outbid, check it now in ${channel}: ${channel.url}`);
   } catch (error) {
     console.error('Failed to send outbid DM:', error);
   }
@@ -1051,7 +1061,7 @@ async function sendEndDM(userId, auction, isWinner) {
   try {
     const user = await client.users.fetch(userId);
     const channel = await client.channels.fetch(auction.channelId);
-    let msg = `The auction in ${channel} for **${auction.item}** has ended. Winning bid: **${auction.currentBid} ${auction.currency}**.`;
+    let msg = `The auction in ${channel} for **${auction.item}** has ended with winning bid **${auction.currentBid} ${auction.currency}**.`;
     if (isWinner) {
       msg += ` You won! Seller: <@${auction.sellerId}>.`;
     } else {
