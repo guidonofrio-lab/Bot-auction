@@ -424,7 +424,7 @@ client.on('interactionCreate', async interaction => {
     );
 
     await ticketChannel.send({
-      content: `<@${user.id}>, please describe what you need here and the staff will assist you shortly.`,
+      content: `<@${user.id}>, please describe what you need here and the staff will assist you shortly. <@&${MOD_ROLE_ID}> <@&${ADMIN_ROLE_ID}>`,
       components: [closeButton]
     });
 
@@ -479,6 +479,8 @@ client.on('interactionCreate', async interaction => {
       if (previousHighest && previousHighest !== interaction.user.id) {
         sendOutbidDM(previousHighest, auction);
       }
+
+      sendBidDMToSeller(auction.sellerId, auction, auction.currentBid, interaction.user.id);
 
       checkAntiSniper(auction);
       scheduleAutoBid(auction, interaction.user.id);
@@ -563,6 +565,8 @@ client.on('interactionCreate', async interaction => {
       sendOutbidDM(previousHighest, auction);
     }
 
+    sendBidDMToSeller(auction.sellerId, auction, auction.currentBid, interaction.user.id);
+
     checkAntiSniper(auction);
     scheduleAutoBid(auction, interaction.user.id);
     await repostAuction(auction);
@@ -598,6 +602,8 @@ client.on('interactionCreate', async interaction => {
       await interaction.channel.send(
         `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
       );
+
+      sendBidDMToSeller(auction.sellerId, auction, auction.currentBid, interaction.user.id);
 
       checkAntiSniper(auction);
       await repostAuction(auction);
@@ -849,6 +855,8 @@ function scheduleAutoBid(auction, lastBidderId) {
       sendOutbidDM(previousHighest, auction);
     }
 
+    sendBidDMToSeller(auction.sellerId, auction, auction.currentBid, bestUser);
+
     checkAntiSniper(auction);
     await repostAuction(auction);
 
@@ -872,8 +880,10 @@ function buildAuctionEmbed(data) {
     .setDescription(data.description)
     .setColor(0x8000FF)
     .addFields(
+      { name: 'Initial Bid', value: `${data.initialBid} ${data.currency}`, inline: true },
       { name: 'Current Bid', value: `${currentBid} ${data.currency}`, inline: true },
       { name: 'Min Increment', value: `${minIncrement} ${data.currency}`, inline: true },
+      { name: 'Duration', value: `${data.duration} hours`, inline: true },
       {
         name: 'Highest Bidder',
         value: data.highestBidderId ? `<@${data.highestBidderId}>` : 'No bids yet',
@@ -920,9 +930,14 @@ async function repostAuction(auction) {
 function checkAntiSniper(auction) {
   const timeRemaining = auction.endTime - Date.now();
   if (timeRemaining <= SNIPER_EXTENSION) {
-    auction.endTime += SNIPER_EXTENSION;
+    auction.endTime = Date.now() + SNIPER_EXTENSION;
     clearTimeout(auction.endTimeout);
     auction.endTimeout = setTimeout(() => endAuction(auction.auctionId), auction.endTime - Date.now());
+
+    // Enviar mensagem no canal
+    client.channels.fetch(auction.channelId).then(channel => {
+      channel.send('Anti-sniper activated! Auction extended by 5 minutes.');
+    }).catch(console.error);
 
     // Cancelar e reagendar reminders
     auction.reminderTimeouts.forEach(t => clearTimeout(t));
@@ -1039,7 +1054,7 @@ async function sendOutbidDM(userId, auction) {
   try {
     const user = await client.users.fetch(userId);
     const channel = await client.channels.fetch(auction.channelId);
-    await user.send(`Your bid on **${auction.item}** was outbid, check it now in ${channel}: ${channel.url}`);
+    await user.send(`Your bid on **${auction.item}** was outbid. Check it now in ${channel.url}`);
   } catch (error) {
     console.error('Failed to send outbid DM:', error);
   }
@@ -1054,6 +1069,16 @@ async function sendTenMinDMs(auction) {
     } catch (error) {
       console.error('Failed to send 10min DM:', error);
     }
+  }
+}
+
+async function sendBidDMToSeller(sellerId, auction, bidAmount, bidderId) {
+  try {
+    const user = await client.users.fetch(sellerId);
+    const channel = await client.channels.fetch(auction.channelId);
+    await user.send(`New bid on your auction for **${auction.item}** in ${channel}: **${bidAmount} ${auction.currency}** by <@${bidderId}>. ${channel.url}`);
+  } catch (error) {
+    console.error('Failed to send bid DM to seller:', error);
   }
 }
 
