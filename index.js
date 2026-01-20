@@ -1630,7 +1630,7 @@ async function checkAuctionChannels() {
             const messages = await channel.messages.fetch({ limit: 1 }).catch(() => null);
             const lastMessage = messages?.first();
             if (!lastMessage || lastMessage.content !== 'Room available for auction.') {
-              await channel.send('Room available for auction.');
+              await channel.send('There is currently **no active auction** in this channel. **Room is free** — use `/auction` to create a new auction!.');
             }
           }
         }
