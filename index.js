@@ -49,6 +49,7 @@ const GUILD_ID = process.env.GUILD_ID;
 
 const AUCTION_ROLE_ID = '1461781456320725156';
 const AUTOBID_ROLE_ID = '1461781794385952941';
+const STORE_ROLE_ID = '1462649101496614975';
 
 const MOD_ROLE_ID = process.env.MODERATOR_ROLE_ID;
 const ADMIN_ROLE_ID = process.env.ADMIN_ROLE_ID;
@@ -146,14 +147,19 @@ const sellCommand = new SlashCommandBuilder()
       .setDescription('Price for egg/embryo pair')
       .setRequired(true)
   )
+  .addStringOption(option =>
+    option.setName('currency_egg_embryo')
+      .setDescription('Currency for egg/embryo pair (text only)')
+      .setRequired(true)
+  )
   .addNumberOption(option =>
     option.setName('price_adult_pair')
       .setDescription('Price for adult pair')
       .setRequired(true)
   )
   .addStringOption(option =>
-    option.setName('currency')
-      .setDescription('Currency (text only)')
+    option.setName('currency_adult')
+      .setDescription('Currency for adult pair (text only)')
       .setRequired(true)
   );
 
@@ -353,8 +359,9 @@ client.on('interactionCreate', async interaction => {
     const item = interaction.options.getString('item');
     const description = interaction.options.getString('description');
     const priceEggEmbryoPair = interaction.options.getNumber('price_egg_embryo_pair');
+    const currencyEggEmbryo = interaction.options.getString('currency_egg_embryo');
     const priceAdultPair = interaction.options.getNumber('price_adult_pair');
-    const currency = interaction.options.getString('currency');
+    const currencyAdult = interaction.options.getString('currency_adult');
 
     sellDrafts.set(interaction.user.id, {
       seller: interaction.user,
@@ -362,8 +369,9 @@ client.on('interactionCreate', async interaction => {
       item,
       description,
       priceEggEmbryoPair,
+      currencyEggEmbryo,
       priceAdultPair,
-      currency,
+      currencyAdult,
       interaction,
       timeout: null
     });
@@ -780,7 +788,7 @@ client.on('interactionCreate', async interaction => {
     );
 
     await orderChannel.send({
-      content: `<@${user.id}>, do you want a male, female, or pair? What is the payment method? Item: **${sell.item}**, Description: ${sell.description}, Price: **${sell.price} ${sell.currency}**. @oddmanplay`,
+      content: `<@${user.id}>, do you want a egg/embryo or adult pair? \nWhat is the payment method? \nItem: **${sell.item}**, \nDescription: ${sell.description}, \nPrice Egg/Embryo pair: **${sell.priceEggEmbryoPair} ${sell.currencyEggEmbryo}**.\nPrice Adult pair: **${sell.priceAdultPair} ${sell.currencyAdult}**. \n<@&${STORE_ROLE_ID}>`,
       components: [closeButton]
     });
 
