@@ -78,6 +78,7 @@ const CATEGORY_DURATIONS = {
 };
 
 const LOG_CHANNEL_ID = '1461833885120729333';
+const REVIEWS_CHANNEL_ID = '1462942331752808645';
 
 /* =========================
    STORAGE
@@ -95,7 +96,7 @@ let auctionCounter = 0;
 let ticketCounter = 0;
 let sellCounter = 0;
 let orderCounter = 0;
-let reviewCounter = 1798; // Iniciando antes do 1799 do exemplo
+let reviewCounter = 0; // Iniciando em 0 para que o primeiro seja 1
 
 /* =========================
    COMMANDS
@@ -332,6 +333,11 @@ client.on('interactionCreate', async interaction => {
 
   /* ========= /review ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'review') {
+
+    if (interaction.channel.id !== REVIEWS_CHANNEL_ID) {
+      return interaction.reply({ content: '❌ This command can only be used in the reviews channel.', ephemeral: true });
+    }
+
     const targetUser = interaction.options.getUser('user');
     const stars = interaction.options.getInteger('stars');
     const feedback = interaction.options.getString('feedback');
@@ -358,8 +364,8 @@ client.on('interactionCreate', async interaction => {
     stats.reviews.push({ reviewId, stars, feedback, reviewerId: interaction.user.id });
     userStats.set(targetUser.id, stats);
 
-    // Enviar notificação similar à imagem (assumindo um canal específico para reviews, ou no log channel)
-    const logChannel = await client.channels.fetch(LOG_CHANNEL_ID);
+    // Enviar notificação na sala de reviews
+    const reviewsChannel = await client.channels.fetch(REVIEWS_CHANNEL_ID);
     const embed = new EmbedBuilder()
       .setTitle('⭐ | New Review Administered')
       .addFields(
@@ -369,10 +375,10 @@ client.on('interactionCreate', async interaction => {
         { name: 'Stars:', value: `${'⭐'.repeat(stars)}` },
         { name: 'Feedback:', value: feedback }
       )
-      .setColor(0xFFD700)
+      .setColor(0x8000FF) // Roxo igual às demais embeds
       .setTimestamp();
 
-    await logChannel.send({ embeds: [embed] });
+    await reviewsChannel.send({ embeds: [embed] });
 
     return interaction.reply({ content: `✅ Review submitted successfully! ID: ${reviewId}`, ephemeral: true });
   }
@@ -1407,9 +1413,9 @@ async function sendEndDM(userId, auction, isWinner) {
     const guild = channel.guild;
     let msg = `The auction for **${auction.item}** (Description: ${auction.description}) has ended with winning bid **${auction.currentBid} ${auction.currency}**.`;
     if (isWinner) {
-      msg += ` You won! Contact the seller <@${auction.sellerId}> to complete the trade. See details in ${guild.name} - ${channel.name}: ${channel.url}`;
+      msg += ` You won! Contact the seller <@${auction.sellerId}> to complete the trade. See details in: ${channel.url}`;
     } else {
-      msg += ` The winner is <@${auction.highestBidderId}>. Contact them to complete the trade. See details in ${guild.name} - ${channel.name}: ${channel.url}`;
+      msg += ` The winner is <@${auction.highestBidderId}>. Contact them to complete the trade. See details in: ${channel.url}`;
     }
     await user.send(msg);
   } catch (error) {
