@@ -430,7 +430,8 @@ client.on('interactionCreate', async interaction => {
         { name: 'Feedback:', value: feedback }
       )
       .setColor(0x8000FF) // Roxo igual às demais embeds
-      .setTimestamp();
+      .setTimestamp()
+      .setFooter({ text: `OddMan’s Store` });
 
     await reviewsChannel.send({ embeds: [embed] });
 
@@ -453,7 +454,8 @@ client.on('interactionCreate', async interaction => {
         { name: 'Average Stars', value: `${average} ⭐` },
         { name: 'Total Reviews', value: `${stats.reviewCount}` }
       )
-      .setColor(0x8000FF);
+      .setColor(0x8000FF)
+      .setFooter({ text: `OddMan’s Store` });
 
     // Opcional: listar reviews recentes
     stats.reviews.slice(-5).forEach(rev => {
@@ -1196,7 +1198,8 @@ client.on('messageCreate', async message => {
         { name: 'Price Adult Pair', value: `${sellDraft.priceAdultPair} ${sellDraft.currencyAdult}`, inline: true }
       )
       .setColor(0x8000FF)
-      .setTimestamp();
+      .setTimestamp()
+      .setFooter({ text: `OddMan’s Store` });
 
     const buttons = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
@@ -1334,7 +1337,7 @@ function buildAuctionEmbed(data) {
         inline: true
       }
     )
-    .setFooter({ text: `Auction ${auctionId}` })
+    .setFooter({ text: `Auction ${auctionId} | OddMan’s Store` })
     .setTimestamp();
 }
 
@@ -1401,6 +1404,7 @@ async function endAuction(auctionId) {
       .setTitle('Auction Ended')
       .setDescription(`Winner: <@${auction.highestBidderId}> with **${auction.currentBid} ${auction.currency}**.`)
       .setColor(0x8000FF)
+      .setFooter({ text: `OddMan’s Store` })
       .setTimestamp();
 
     await channel.send({ embeds: [embed] });
@@ -1411,6 +1415,7 @@ async function endAuction(auctionId) {
       .setTitle('Auction Ended')
       .setDescription('Auction ended with no bids.')
       .setColor(0x8000FF)
+      .setFooter({ text: `OddMan’s Store` })
       .setTimestamp();
 
     await channel.send({ embeds: [embed] });
@@ -1431,6 +1436,7 @@ async function endAuction(auctionId) {
       { name: 'Channel', value: `<#${auction.channelId}>`, inline: true }
     )
     .setColor(0x8000FF)
+    .setFooter({ text: `OddMan’s Store` })
     .setTimestamp();
 
   await logChannel.send({ embeds: [logEmbed] });
@@ -1443,7 +1449,7 @@ async function sendMessageEmbed(draft) {
   const embed = new EmbedBuilder()
     .setDescription(draft.text)
     .setColor(0x8000FF)
-    .setFooter({ text: 'Announcement' })
+    .setFooter({ text: 'Announcement | OddMan’s Store' })
     .setTimestamp();
 
   await draft.channel.send({
@@ -1456,7 +1462,7 @@ async function sendTicketEmbed(draft) {
   const embed = new EmbedBuilder()
     .setDescription(draft.text)
     .setColor(0x8000FF)
-    .setFooter({ text: 'Ticket System' })
+    .setFooter({ text: 'Ticket System | OddMan’s Store' })
     .setTimestamp();
 
   const buttons = new ActionRowBuilder().addComponents(
@@ -1480,14 +1486,14 @@ async function sendGiveawayEmbed(draft) {
 
   const embed = new EmbedBuilder()
     .setTitle(`Giveaway: ${draft.item}`)
-    .setDescription('To participate, react with 🎁 to this message.\nThe bot will ignore reactions from bots.')
+    .setDescription('To participate, react with 🎁 to this message.\nThe bot will ignore other reactions.')
     .addFields(
       { name: 'Created by', value: `<@${draft.creator.id}>`, inline: true },
       { name: 'Ends at', value: ``, inline: true }
     )
     .setColor(0x8000FF)
     .setTimestamp(endTime)
-    .setFooter({ text: `Giveaway ${giveawayId}` });
+    .setFooter({ text: `Giveaway ${giveawayId} | OddMan’s Store` });
 
   const giveawayMessage = await draft.channel.send({
     files: draft.images || [],
