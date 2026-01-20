@@ -1388,11 +1388,23 @@ async function endAuction(auctionId) {
 
   const channel = await client.channels.fetch(auction.channelId);
   if (auction.hasBids) {
-    await channel.send(`🏁 Auction ended! Winner: <@${auction.highestBidderId}> with **${auction.currentBid} ${auction.currency}**.`);
+    const embed = new EmbedBuilder()
+      .setTitle('Auction Ended')
+      .setDescription(`Winner: <@${auction.highestBidderId}> with **${auction.currentBid} ${auction.currency}**.`)
+      .setColor(0x8000FF)
+      .setTimestamp();
+
+    await channel.send({ embeds: [embed] });
     sendEndDM(auction.highestBidderId, auction, true);
     sendEndDM(auction.sellerId, auction, false);
   } else {
-    await channel.send('🏁 Auction ended with no bids.');
+    const embed = new EmbedBuilder()
+      .setTitle('Auction Ended')
+      .setDescription('Auction ended with no bids.')
+      .setColor(0x8000FF)
+      .setTimestamp();
+
+    await channel.send({ embeds: [embed] });
     sendEndDM(auction.sellerId, auction, false);
   }
 
@@ -1459,10 +1471,10 @@ async function sendGiveawayEmbed(draft) {
 
   const embed = new EmbedBuilder()
     .setTitle(`Giveaway: ${draft.item}`)
-    .setDescription('Para participar, reaja com 🎁 nesta mensagem.\nO bot ignorará reações de bots.')
+    .setDescription('To participate, react with 🎁 to this message.\nThe bot will ignore reactions from bots.')
     .addFields(
-      { name: 'Criado por', value: `<@${draft.creator.id}>`, inline: true },
-      { name: 'Sorteio em', value: `<t:${Math.floor(endTime / 1000)}:F>`, inline: true }
+      { name: 'Created by', value: `<@${draft.creator.id}>`, inline: true },
+      { name: 'Draw in', value: `<t:${Math.floor(endTime / 1000)}:F>`, inline: true }
     )
     .setColor(0x8000FF)
     .setTimestamp(endTime)
@@ -1504,12 +1516,12 @@ async function endGiveaway(giveawayId) {
     const participants = users.filter(user => !user.bot);
     if (participants.size > 0) {
       const winner = participants.random();
-      await channel.send(`🎉 O vencedor do giveaway **${giveaway.item}** é <@${winner.id}>! Parabéns!`);
+      await channel.send(`🎉 The winner of the giveaway **${giveaway.item}** is <@${winner.id}>! Congratulations!`);
     } else {
-      await channel.send(`❌ O giveaway **${giveaway.item}** terminou sem participantes.`);
+      await channel.send(`❌ The giveaway **${giveaway.item}** ended without participants.`);
     }
   } else {
-    await channel.send(`❌ O giveaway **${giveaway.item}** terminou sem reações.`);
+    await channel.send(`❌ The giveaway **${giveaway.item}** ended without reactions.`);
   }
 
   activeGiveaways.delete(giveawayId);
@@ -1629,8 +1641,8 @@ async function checkAuctionChannels() {
           if (!isActive) {
             const messages = await channel.messages.fetch({ limit: 1 }).catch(() => null);
             const lastMessage = messages?.first();
-            if (!lastMessage || lastMessage.content !== 'Room available for auction.') {
-              await channel.send('There is currently **no active auction** in this channel. **Room is free** — use `/auction` to create a new auction!.');
+            if (!lastMessage || lastMessage.content !== 'There is currently no active auction in this channel.\nRoom is free — use /auction to start a new auction!') {
+              await channel.send('There is currently no active auction in this channel.\nRoom is free — use /auction to start a new auction!');
             }
           }
         }
