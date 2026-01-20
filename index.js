@@ -787,22 +787,22 @@ client.on('interactionCreate', async interaction => {
       });
 
       const welcomeEmbed = new EmbedBuilder()
-        .setColor(0x5865F2)
-        .setTitle('Nova Ordem de Compra')
-        .setDescription(`Bem-vindo(a) <@${buyer.id}>!\nUse este canal para conversar com a loja sobre sua compra.`)
-        .addFields({ name: 'Como proceder', value: '• Informe os itens desejados\n• Método de pagamento\n• Qualquer dúvida' })
+        .setColor(0x8000FF)
+        .setTitle('New Purchase Order')
+        .setDescription(`Wellcome <@${buyer.id}>!\nUse this channel to talk to the store about your purchase.`)
+        .addFields({ name: 'How to proceed', value: '• Tell us if you want a pair of eggs/embryos or a pair of adults\n• Payment method\n• And if you have any questions' })
         .setFooter({ text: 'OddMan’s Store' })
         .setTimestamp();
 
       const closeButton = new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId('close_order')
-          .setLabel('Fechar Pedido')
+          .setLabel('Close Order')
           .setStyle(ButtonStyle.Danger)
       );
 
       await orderChannel.send({
-        content: `<@&${STORE_ROLE_ID}> Novo pedido de <@${buyer.id}>`,
+        content: `<@&${STORE_ROLE_ID}> New order from <@${buyer.id}>`,
         embeds: [welcomeEmbed],
         components: [closeButton]
       });
@@ -810,15 +810,14 @@ client.on('interactionCreate', async interaction => {
 
     // Sempre adiciona o novo item na order (nova ou existente)
     const itemEmbed = new EmbedBuilder()
-      .setColor(isNewOrder ? 0x00AAFF : 0x00FF88)
-      .setTitle(isNewOrder ? 'Novo Pedido Iniciado' : 'Item Adicionado ao Pedido Existente')
-      .setDescription(`**Item:** ${sell.item}\n**Descrição:** ${sell.description}`)
+      .setColor(isNewOrder ? 0x8000FF : 0x8000FF)
+      .setTitle(isNewOrder ? 'New Order Started' : 'Item Added to Existing Order')
+      .setDescription(`**Item:** ${sell.item}\n**Description:** ${sell.description}`)
       .addFields(
-        { name: 'Preço Egg/Embryo Pair', value: `${sell.priceEggEmbryoPair} ${sell.currencyEggEmbryo}`, inline: true },
-        { name: 'Preço Adult Pair', value: `${sell.priceAdultPair} ${sell.currencyAdult}`, inline: true }
+        { name: 'Price Egg/Embryo Pair', value: `${sell.priceEggEmbryoPair} ${sell.currencyEggEmbryo}`, inline: true },
+        { name: 'Price Adult Pair', value: `${sell.priceAdultPair} ${sell.currencyAdult}`, inline: true }
       )
-      .setFooter({ text: 'OddMan’s Store' })
-      .setTimestamp();
+      .setFooter({ text: 'OddMan’s Store' });
 
     await orderChannel.send({
       content: `<@&${STORE_ROLE_ID}>`,
@@ -826,7 +825,7 @@ client.on('interactionCreate', async interaction => {
     });
 
     return interaction.editReply({
-      content: `✅ ${isNewOrder ? 'Pedido criado' : 'Item adicionado ao pedido existente'}: ${orderChannel}`,
+      content: `✅ ${isNewOrder ? 'Order Created' : 'Item Added to Existing Order'}: ${orderChannel}`,
       ephemeral: true
     });
   }
@@ -1232,8 +1231,7 @@ client.on('messageCreate', async message => {
         { name: 'Price Adult Pair', value: `${sellDraft.priceAdultPair} ${sellDraft.currencyAdult}`, inline: true }
       )
       .setColor(0x8000FF)
-      .setFooter({ text: `OddMan’s Store` })
-      .setTimestamp();
+      .setFooter({ text: `OddMan’s Store` });
 
     const buttons = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
@@ -1371,8 +1369,7 @@ function buildAuctionEmbed(data) {
         inline: true
       }
     )
-    .setFooter({ text: `Auction ${auctionId} | OddMan’s Store` })
-    .setTimestamp();
+    .setFooter({ text: `Auction ${auctionId} | OddMan’s Store` });
 }
 
 function buildAuctionButtons(auctionId) {
@@ -1438,8 +1435,7 @@ async function endAuction(auctionId) {
       .setTitle('Auction Ended')
       .setDescription(`Winner: <@${auction.highestBidderId}> with **${auction.currentBid} ${auction.currency}**.`)
       .setColor(0x8000FF)
-      .setFooter({ text: `OddMan’s Store` })
-      .setTimestamp();
+      .setFooter({ text: `OddMan’s Store` });
 
     await channel.send({ embeds: [embed] });
     sendEndDM(auction.highestBidderId, auction, true);
@@ -1449,8 +1445,7 @@ async function endAuction(auctionId) {
       .setTitle('Auction Ended')
       .setDescription('Auction ended with no bids.')
       .setColor(0x8000FF)
-      .setFooter({ text: `OddMan’s Store` })
-      .setTimestamp();
+      .setFooter({ text: `OddMan’s Store` });
 
     await channel.send({ embeds: [embed] });
     sendEndDM(auction.sellerId, auction, false);
@@ -1470,8 +1465,7 @@ async function endAuction(auctionId) {
       { name: 'Channel', value: `<#${auction.channelId}>`, inline: true }
     )
     .setColor(0x8000FF)
-    .setFooter({ text: `OddMan’s Store` })
-    .setTimestamp();
+    .setFooter({ text: `OddMan’s Store` });
 
   await logChannel.send({ embeds: [logEmbed] });
 
@@ -1483,8 +1477,7 @@ async function sendMessageEmbed(draft) {
   const embed = new EmbedBuilder()
     .setDescription(draft.text)
     .setColor(0x8000FF)
-    .setFooter({ text: 'Announcement | OddMan’s Store' })
-    .setTimestamp();
+    .setFooter({ text: 'Announcement | OddMan’s Store' });
 
   await draft.channel.send({
     files: draft.images || [],
@@ -1496,8 +1489,7 @@ async function sendTicketEmbed(draft) {
   const embed = new EmbedBuilder()
     .setDescription(draft.text)
     .setColor(0x8000FF)
-    .setFooter({ text: 'Ticket System | OddMan’s Store' })
-    .setTimestamp();
+    .setFooter({ text: 'Ticket System | OddMan’s Store' });
 
   const buttons = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
@@ -1527,8 +1519,7 @@ async function sendGiveawayEmbed(draft) {
       { name: 'Ends at', value: `<t:${endUnix}:F>`, inline: true }
     )
     .setColor(0x8000FF)
-    .setFooter({ text: `Giveaway ${giveawayId} | OddMan’s Store` })
-    .setTimestamp(endTime);
+    .setFooter({ text: `Giveaway ${giveawayId} | OddMan’s Store` });
 
   const giveawayMessage = await draft.channel.send({
     files: draft.images || [],
