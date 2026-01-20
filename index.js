@@ -24,6 +24,7 @@ const {
 ========================= */
 const AUTO_BID_DELAY = 15000;
 const SNIPER_EXTENSION = 5 * 60 * 1000; // 5 minutos em ms
+const CHANNEL_CHECK_INTERVAL = 30 * 60 * 1000; // 30 minutos
 
 /* =========================
    CLIENT
@@ -79,6 +80,8 @@ const CATEGORY_DURATIONS = {
 
 const LOG_CHANNEL_ID = '1461833885120729333';
 const REVIEWS_CHANNEL_ID = '1462942331752808645';
+const GIVEAWAY_CHANNEL_ID = '1462748402939858964';
+const GIVEAWAY_EMOJI = '🎁';
 
 /* =========================
    STORAGE
@@ -91,12 +94,15 @@ const sellDrafts = new Map();
 const activeSells = new Map();
 const reviews = new Map(); // reviewId => {sellerId, buyerId, stars, feedback, auctionId?}
 const userStats = new Map(); // userId => {totalStars: 0, reviewCount: 0, reviews: []}
+const giveawayDrafts = new Map();
+const activeGiveaways = new Map();
 
 let auctionCounter = 0;
 let ticketCounter = 0;
 let sellCounter = 0;
 let orderCounter = 0;
 let reviewCounter = 0; // Iniciando em 0 para que o primeiro seja 1
+let giveawayCounter = 0;
 
 /* =========================
    COMMANDS
@@ -156,6 +162,14 @@ const memberStatsCommand = new SlashCommandBuilder()
       .setRequired(false)
   );
 
+const giveawayCommand = new SlashCommandBuilder()
+  .setName('giveaway')
+  .setDescription('Create a giveaway (mod/admin only)');
+
+const clearCommand = new SlashCommandBuilder()
+  .setName('clear')
+  .setDescription('Clear all messages in the channel (mod/admin only)');
+
 /* =========================
    REGISTER COMMANDS
 ========================= */
@@ -163,7 +177,7 @@ async function registerCommands() {
   const rest = new REST({ version: '10' }).setToken(TOKEN);
   await rest.put(
     Routes.applicationGuildCommands(client.user.id, GUILD_ID),
-    { body: [auctionCommand.toJSON(), cancelAuctionCommand.toJSON(), messageCommand.toJSON(), ticketCommand.toJSON(), sellCommand.toJSON(), reviewCommand.toJSON(), memberStatsCommand.toJSON()] }
+    { body: [auctionCommand.toJSON(), cancelAuctionCommand.toJSON(), messageCommand.toJSON(), ticketCommand.toJSON(), sellCommand.toJSON(), reviewCommand.toJSON(), memberStatsCommand.toJSON(), giveawayCommand.toJSON(), clearCommand.toJSON()] }
   );
 }
 
@@ -173,6 +187,10 @@ async function registerCommands() {
 client.once('ready', async () => {
   console.log(`Auctioneer ONLINE as ${client.user.tag}`);
   await registerCommands();
+
+  // Iniciar verificação periódica de canais de leilão
+  setInterval(checkAuctionChannels, CHANNEL_CHECK_INTERVAL);
+  await checkAuctionChannels(); // Executar imediatamente na inicialização
 });
 
 /* =========================
@@ -409,6 +427,64 @@ client.on('interactionCreate', async interaction => {
     return interaction.reply({ embeds: [embed], ephemeral: true });
   }
 
+  /* ========= /giveaway ========= */
+  if (interaction.isChatInputCommand() && interaction.commandName === 'giveaway') {
+
+    if (!interaction.member.roles.cache.has(MOD_ROLE_ID) && !interaction.member.roles.cache.has(ADMIN_ROLE_ID)) {
+      return interaction.reply({ content: '❌ You must be a moderator or admin to use this command.', ephemeral: true });
+    }
+
+    if (interaction.channel.id !== GIVEAWAY_CHANNEL_ID) {
+      return interaction.reply({ content: '❌ This command can only be used in the giveaway channel.', ephemeral: true });
+    }
+
+    const modal = new ModalBuilder()
+      .setCustomId('giveaway_modal')
+      .setTitle('Create Giveaway');
+
+    modal.addComponents(
+      new ActionRowBuilder().addComponents(
+        new TextInputBuilder()
+          .setCustomId('item')
+          .setLabel('What is being given away?')
+          .setStyle(TextInputStyle.Paragraph)
+          .setRequired(true)
+      ),
+      new ActionRowBuilder().addComponents(
+        new TextInputBuilder()
+          .setCustomId('duration')
+          .setLabel('Duration in minutes (numbers only)')
+          .setStyle(TextInputStyle.Short)
+          .setRequired(true)
+      )
+    );
+
+    return interaction.showModal(modal);
+  }
+
+  /* ========= /clear ========= */
+  if (interaction.isChatInputCommand() && interaction.commandName === 'clear') {
+
+    if (!interaction.member.roles.cache.has(MOD_ROLE_ID) && !interaction.member.roles.cache.has(ADMIN_ROLE_ID)) {
+      return interaction.reply({ content: '❌ You must be a moderator or admin to use this command.', ephemeral: true });
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+
+    const channel = interaction.channel;
+
+    let deleted;
+    do {
+      const fetched = await channel.messages.fetch({ limit: 100 });
+      deleted = await channel.bulkDelete(fetched).catch(error => {
+        console.error('Failed to delete messages:', error);
+        return 0;
+      });
+    } while (deleted.size >= 100);
+
+    return interaction.editReply({ content: '✅ Channel cleared successfully.', ephemeral: true });
+  }
+
   /* ========= MODAL SUBMIT ========= */
   if (interaction.isModalSubmit() && interaction.customId === 'auction_modal') {
 
@@ -448,6 +524,37 @@ client.on('interactionCreate', async interaction => {
       components: [new ActionRowBuilder().addComponents(menu)],
       ephemeral: true
     });
+  }
+
+  /* ========= GIVEAWAY MODAL SUBMIT ========= */
+  if (interaction.isModalSubmit() && interaction.customId === 'giveaway_modal') {
+
+    const item = interaction.fields.getTextInputValue('item');
+    const duration = Number(interaction.fields.getTextInputValue('duration'));
+
+    if (isNaN(duration) || duration <= 0) {
+      return interaction.reply({ content: '❌ Invalid duration.', ephemeral: true });
+    }
+
+    giveawayDrafts.set(interaction.user.id, {
+      creator: interaction.user,
+      channel: interaction.channel,
+      item,
+      duration,
+      interaction,
+      timeout: null
+    });
+
+    await interaction.reply({
+      content: '📸 Send giveaway image(s) now (60 seconds, or none)',
+      ephemeral: true
+    });
+
+    const draft = giveawayDrafts.get(interaction.user.id);
+    draft.timeout = setTimeout(async () => {
+      await sendGiveawayEmbed(draft);
+      giveawayDrafts.delete(interaction.user.id);
+    }, 60000);
   }
 
   /* ========= MESSAGE MODAL SUBMIT ========= */
@@ -1112,6 +1219,28 @@ client.on('messageCreate', async message => {
     sellDrafts.delete(message.author.id);
     return;
   }
+
+  const giveawayDraft = giveawayDrafts.get(message.author.id);
+  if (giveawayDraft && message.channel.id === giveawayDraft.channel.id) {
+    if (giveawayDraft.timeout) clearTimeout(giveawayDraft.timeout);
+
+    const files = [];
+    if (message.attachments.size > 0) {
+      for (const img of message.attachments.values()) {
+        const res = await fetch(img.url);
+        const buffer = Buffer.from(await res.arrayBuffer());
+        files.push({ attachment: buffer, name: img.name || 'image.png' });
+      }
+    }
+
+    await message.delete().catch(() => null);
+    await giveawayDraft.interaction.deleteReply().catch(() => null);
+
+    await sendGiveawayEmbed({ ...giveawayDraft, images: files });
+
+    giveawayDrafts.delete(message.author.id);
+    return;
+  }
 });
 
 /* =========================
@@ -1323,6 +1452,69 @@ async function sendTicketEmbed(draft) {
   });
 }
 
+async function sendGiveawayEmbed(draft) {
+  const giveawayId = `#${String(++giveawayCounter).padStart(5, '0')}`;
+
+  const endTime = Date.now() + draft.duration * 60 * 1000;
+
+  const embed = new EmbedBuilder()
+    .setTitle(`Giveaway: ${draft.item}`)
+    .setDescription('Para participar, reaja com 🎁 nesta mensagem.\nO bot ignorará reações de bots.')
+    .addFields(
+      { name: 'Criado por', value: `<@${draft.creator.id}>`, inline: true },
+      { name: 'Sorteio em', value: `<t:${Math.floor(endTime / 1000)}:F>`, inline: true }
+    )
+    .setColor(0x8000FF)
+    .setTimestamp(endTime)
+    .setFooter({ text: `Giveaway ${giveawayId}` });
+
+  const giveawayMessage = await draft.channel.send({
+    files: draft.images || [],
+    embeds: [embed]
+  });
+
+  await giveawayMessage.react(GIVEAWAY_EMOJI);
+
+  const endTimeout = setTimeout(() => endGiveaway(giveawayId), draft.duration * 60 * 1000);
+
+  activeGiveaways.set(giveawayId, {
+    giveawayId,
+    messageId: giveawayMessage.id,
+    channelId: giveawayMessage.channel.id,
+    item: draft.item,
+    endTime,
+    endTimeout
+  });
+}
+
+async function endGiveaway(giveawayId) {
+  const giveaway = activeGiveaways.get(giveawayId);
+  if (!giveaway) return;
+
+  const channel = await client.channels.fetch(giveaway.channelId);
+  const message = await channel.messages.fetch(giveaway.messageId).catch(() => null);
+  if (!message) {
+    activeGiveaways.delete(giveawayId);
+    return;
+  }
+
+  const reaction = message.reactions.cache.get(GIVEAWAY_EMOJI);
+  if (reaction) {
+    const users = await reaction.users.fetch();
+    const participants = users.filter(user => !user.bot);
+    if (participants.size > 0) {
+      const winner = participants.random();
+      await channel.send(`🎉 O vencedor do giveaway **${giveaway.item}** é <@${winner.id}>! Parabéns!`);
+    } else {
+      await channel.send(`❌ O giveaway **${giveaway.item}** terminou sem participantes.`);
+    }
+  } else {
+    await channel.send(`❌ O giveaway **${giveaway.item}** terminou sem reações.`);
+  }
+
+  activeGiveaways.delete(giveawayId);
+}
+
 function scheduleReminders(auction) {
   const durationMs = auction.duration * 60 * 60 * 1000;
   const reminders = [];
@@ -1420,6 +1612,30 @@ async function sendEndDM(userId, auction, isWinner) {
     await user.send(msg);
   } catch (error) {
     console.error('Failed to send end DM:', error);
+  }
+}
+
+/* =========================
+   CHANNEL CHECKER
+========================= */
+async function checkAuctionChannels() {
+  const guild = await client.guilds.fetch(GUILD_ID);
+  for (const categoryId of Object.keys(CATEGORY_DURATIONS)) {
+    const category = await guild.channels.fetch(categoryId).catch(() => null);
+    if (category && category.type === ChannelType.GuildCategory) {
+      for (const channel of category.children.cache.values()) {
+        if (channel.type === ChannelType.GuildText) {
+          const isActive = Array.from(activeAuctions.values()).some(a => a.channelId === channel.id);
+          if (!isActive) {
+            const messages = await channel.messages.fetch({ limit: 1 }).catch(() => null);
+            const lastMessage = messages?.first();
+            if (!lastMessage || lastMessage.content !== 'Room available for auction.') {
+              await channel.send('Room available for auction.');
+            }
+          }
+        }
+      }
+    }
   }
 }
 
