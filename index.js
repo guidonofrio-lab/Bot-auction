@@ -1478,12 +1478,19 @@ async function sendGiveawayEmbed(draft) {
 
   const endTime = Date.now() + draft.duration * 60 * 1000;
 
+  let drawInText = `${draft.duration} minutes`;
+  if (draft.duration >= 60) {
+    const hours = Math.floor(draft.duration / 60);
+    const minutes = draft.duration % 60;
+    drawInText = `${hours} hour${hours > 1 ? 's' : ''}${minutes > 0 ? ` and ${minutes} minute${minutes > 1 ? 's' : ''}` : ''}`;
+  }
+
   const embed = new EmbedBuilder()
     .setTitle(`Giveaway: ${draft.item}`)
     .setDescription('To participate, react with 🎁 to this message.\nThe bot will ignore reactions from bots.')
     .addFields(
       { name: 'Created by', value: `<@${draft.creator.id}>`, inline: true },
-      { name: 'Draw in', value: ``, inline: true }
+      { name: 'Draw in', value: drawInText, inline: true }
     )
     .setColor(0x8000FF)
     .setTimestamp(endTime)
