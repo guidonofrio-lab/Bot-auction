@@ -738,7 +738,7 @@ client.on('interactionCreate', async interaction => {
     await channel.delete().catch(console.error);
   }
 
-  /* ========= SELL BUTTON ========= */
+  /* ========= SELL BUTTON - ORDERS AGRUPADAS ========= */
   if (interaction.isButton() && interaction.customId.startsWith('buy_item:')) {
 
     const sellId = interaction.customId.split(':')[1];
@@ -751,49 +751,84 @@ client.on('interactionCreate', async interaction => {
     await interaction.deferReply({ ephemeral: true });
 
     const guild = interaction.guild;
-    const user = interaction.user;
+    const buyer = interaction.user;
 
-    const orderChannel = await guild.channels.create({
-      name: `order-${String(++orderCounter).padStart(4, '0')}-${user.username}`,
-      type: ChannelType.GuildText,
-      parent: TICKET_CATEGORY_ID,
-      permissionOverwrites: [
-        {
-          id: guild.roles.everyone.id,
-          deny: [PermissionFlagsBits.ViewChannel]
-        },
-        {
-          id: user.id,
-          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
-        },
-        {
-          id: MOD_ROLE_ID,
-          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
-        },
-        {
-          id: ADMIN_ROLE_ID,
-          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
-        },
-        {
-          id: client.user.id,
-          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+    // Procura por order aberta existente desse comprador
+    let orderChannel = null;
+    const category = await guild.channels.fetch(TICKET_CATEGORY_ID).catch(() => null);
+    if (category) {
+      for (const ch of category.children.cache.values()) {
+        if (ch.type !== ChannelType.GuildText) continue;
+        if (!ch.name.startsWith('order-')) continue;
+
+        const overwrites = ch.permissionOverwrites.cache;
+        const userOverwrite = overwrites.get(buyer.id);
+        if (userOverwrite && userOverwrite.allow.has(PermissionFlagsBits.ViewChannel)) {
+          orderChannel = ch;
+          break;
         }
-      ]
-    });
+      }
+    }
 
-    const closeButton = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId('close_order')
-        .setLabel('Close Order')
-        .setStyle(ButtonStyle.Danger)
-    );
+    const isNewOrder = !orderChannel;
+
+    if (isNewOrder) {
+      orderChannel = await guild.channels.create({
+        name: `order-${String(++orderCounter).padStart(4, '0')}-${buyer.username}`,
+        type: ChannelType.GuildText,
+        parent: TICKET_CATEGORY_ID,
+        permissionOverwrites: [
+          { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+          { id: buyer.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
+          { id: MOD_ROLE_ID, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
+          { id: ADMIN_ROLE_ID, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
+          { id: client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }
+        ]
+      });
+
+      const welcomeEmbed = new EmbedBuilder()
+        .setColor(0x5865F2)
+        .setTitle('Nova Ordem de Compra')
+        .setDescription(`Bem-vindo(a) <@${buyer.id}>!\nUse este canal para conversar com a loja sobre sua compra.`)
+        .addFields({ name: 'Como proceder', value: '• Informe os itens desejados\n• Método de pagamento\n• Qualquer dúvida' })
+        .setFooter({ text: 'OddMan’s Store' })
+        .setTimestamp();
+
+      const closeButton = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId('close_order')
+          .setLabel('Fechar Pedido')
+          .setStyle(ButtonStyle.Danger)
+      );
+
+      await orderChannel.send({
+        content: `<@&${STORE_ROLE_ID}> Novo pedido de <@${buyer.id}>`,
+        embeds: [welcomeEmbed],
+        components: [closeButton]
+      });
+    }
+
+    // Sempre adiciona o novo item na order (nova ou existente)
+    const itemEmbed = new EmbedBuilder()
+      .setColor(isNewOrder ? 0x00AAFF : 0x00FF88)
+      .setTitle(isNewOrder ? 'Novo Pedido Iniciado' : 'Item Adicionado ao Pedido Existente')
+      .setDescription(`**Item:** ${sell.item}\n**Descrição:** ${sell.description}`)
+      .addFields(
+        { name: 'Preço Egg/Embryo Pair', value: `${sell.priceEggEmbryoPair} ${sell.currencyEggEmbryo}`, inline: true },
+        { name: 'Preço Adult Pair', value: `${sell.priceAdultPair} ${sell.currencyAdult}`, inline: true }
+      )
+      .setFooter({ text: 'OddMan’s Store' })
+      .setTimestamp();
 
     await orderChannel.send({
-      content: `<@${user.id}>, do you want a egg/embryo or adult pair? \nWhat is the payment method? \nItem: **${sell.item}**, \nDescription: **${sell.description}**, \nPrice Egg/Embryo pair: **${sell.priceEggEmbryoPair} ${sell.currencyEggEmbryo}**.\nPrice Adult pair: **${sell.priceAdultPair} ${sell.currencyAdult}**. \n<@&${STORE_ROLE_ID}>`,
-      components: [closeButton]
+      content: `<@&${STORE_ROLE_ID}>`,
+      embeds: [itemEmbed]
     });
 
-    return interaction.editReply({ content: `✅ Order created: ${orderChannel}`, ephemeral: true });
+    return interaction.editReply({
+      content: `✅ ${isNewOrder ? 'Pedido criado' : 'Item adicionado ao pedido existente'}: ${orderChannel}`,
+      ephemeral: true
+    });
   }
 
   if (interaction.isButton() && interaction.customId === 'close_order') {
@@ -1197,7 +1232,8 @@ client.on('messageCreate', async message => {
         { name: 'Price Adult Pair', value: `${sellDraft.priceAdultPair} ${sellDraft.currencyAdult}`, inline: true }
       )
       .setColor(0x8000FF)
-      .setFooter({ text: `OddMan’s Store` });
+      .setFooter({ text: `OddMan’s Store` })
+      .setTimestamp();
 
     const buttons = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
@@ -1481,13 +1517,14 @@ async function sendGiveawayEmbed(draft) {
   const giveawayId = `#${String(++giveawayCounter).padStart(5, '0')}`;
 
   const endTime = Date.now() + draft.duration * 60 * 60 * 1000;
+  const endUnix = Math.floor(endTime / 1000);
 
   const embed = new EmbedBuilder()
     .setTitle(`Giveaway: ${draft.item}`)
     .setDescription('To participate, react with 🎁 to this message.\nThe bot will ignore other reactions.')
     .addFields(
       { name: 'Created by', value: `<@${draft.creator.id}>`, inline: true },
-      { name: 'Ends at', value: ``, inline: true }
+      { name: 'Ends at', value: `<t:${endUnix}:F>`, inline: true }
     )
     .setColor(0x8000FF)
     .setFooter({ text: `Giveaway ${giveawayId} | OddMan’s Store` })
