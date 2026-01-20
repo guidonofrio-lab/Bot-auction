@@ -791,8 +791,7 @@ client.on('interactionCreate', async interaction => {
         .setTitle('New Purchase Order')
         .setDescription(`Wellcome <@${buyer.id}>!\nUse this channel to talk to the store about your purchase.`)
         .addFields({ name: 'How to proceed', value: '• Tell us if you want a pair of eggs/embryos or a pair of adults\n• Payment method\n• And if you have any questions' })
-        .setFooter({ text: 'OddMan’s Store' })
-        .setTimestamp();
+        .setFooter({ text: 'OddMan’s Store' });
 
       const closeButton = new ActionRowBuilder().addComponents(
         new ButtonBuilder()
