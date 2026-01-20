@@ -489,7 +489,7 @@ client.on('interactionCreate', async interaction => {
       new ActionRowBuilder().addComponents(
         new TextInputBuilder()
           .setCustomId('duration')
-          .setLabel('Duration in minutes (numbers only)')
+          .setLabel('Duration in hours (numbers only)')
           .setStyle(TextInputStyle.Short)
           .setRequired(true)
       )
@@ -1476,21 +1476,14 @@ async function sendTicketEmbed(draft) {
 async function sendGiveawayEmbed(draft) {
   const giveawayId = `#${String(++giveawayCounter).padStart(5, '0')}`;
 
-  const endTime = Date.now() + draft.duration * 60 * 1000;
-
-  let drawInText = `${draft.duration} minutes`;
-  if (draft.duration >= 60) {
-    const hours = Math.floor(draft.duration / 60);
-    const minutes = draft.duration % 60;
-    drawInText = `${hours} hour${hours > 1 ? 's' : ''}${minutes > 0 ? ` and ${minutes} minute${minutes > 1 ? 's' : ''}` : ''}`;
-  }
+  const endTime = Date.now() + draft.duration * 60 * 60 * 1000;
 
   const embed = new EmbedBuilder()
     .setTitle(`Giveaway: ${draft.item}`)
     .setDescription('To participate, react with 🎁 to this message.\nThe bot will ignore reactions from bots.')
     .addFields(
       { name: 'Created by', value: `<@${draft.creator.id}>`, inline: true },
-      { name: 'Draw in', value: drawInText, inline: true }
+      { name: 'Ends at', value: ``, inline: true }
     )
     .setColor(0x8000FF)
     .setTimestamp(endTime)
@@ -1503,7 +1496,7 @@ async function sendGiveawayEmbed(draft) {
 
   await giveawayMessage.react(GIVEAWAY_EMOJI);
 
-  const endTimeout = setTimeout(() => endGiveaway(giveawayId), draft.duration * 60 * 1000);
+  const endTimeout = setTimeout(() => endGiveaway(giveawayId), draft.duration * 60 * 60 * 1000);
 
   activeGiveaways.set(giveawayId, {
     giveawayId,
