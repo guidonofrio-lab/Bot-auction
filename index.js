@@ -1192,8 +1192,8 @@ client.on('messageCreate', async message => {
       .setTitle(sellDraft.item)
       .setDescription(sellDraft.description)
       .addFields(
-        { name: 'Price Egg/Embryo Pair', value: `${sellDraft.priceEggEmbryoPair} ${sellDraft.currency}`, inline: true },
-        { name: 'Price Adult Pair', value: `${sellDraft.priceAdultPair} ${sellDraft.currency}`, inline: true }
+        { name: 'Price Egg/Embryo Pair', value: `${sellDraft.priceEggEmbryoPair} ${sellDraft.currencyEggEmbryo}`, inline: true },
+        { name: 'Price Adult Pair', value: `${sellDraft.priceAdultPair} ${sellDraft.currencyAdult}`, inline: true }
       )
       .setColor(0x8000FF)
       .setTimestamp();
@@ -1219,8 +1219,9 @@ client.on('messageCreate', async message => {
       item: sellDraft.item,
       description: sellDraft.description,
       priceEggEmbryoPair: sellDraft.priceEggEmbryoPair,
+      currencyEggEmbryo: sellDraft.currencyEggEmbryo,
       priceAdultPair: sellDraft.priceAdultPair,
-      currency: sellDraft.currency,
+      currencyAdult: sellDraft.currencyAdult,
       images: files
     });
 
