@@ -788,7 +788,7 @@ client.on('interactionCreate', async interaction => {
     );
 
     await orderChannel.send({
-      content: `<@${user.id}>, do you want a egg/embryo or adult pair? \nWhat is the payment method? \nItem: **${sell.item}**, \nDescription: ${sell.description}, \nPrice Egg/Embryo pair: **${sell.priceEggEmbryoPair} ${sell.currencyEggEmbryo}**.\nPrice Adult pair: **${sell.priceAdultPair} ${sell.currencyAdult}**. \n<@&${STORE_ROLE_ID}>`,
+      content: `<@${user.id}>, do you want a egg/embryo or adult pair? \nWhat is the payment method? \nItem: **${sell.item}**, \nDescription: **${sell.description}**, \nPrice Egg/Embryo pair: **${sell.priceEggEmbryoPair} ${sell.currencyEggEmbryo}**.\nPrice Adult pair: **${sell.priceAdultPair} ${sell.currencyAdult}**. \n<@&${STORE_ROLE_ID}>`,
       components: [closeButton]
     });
 
