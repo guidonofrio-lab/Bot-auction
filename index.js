@@ -130,7 +130,32 @@ const ticketCommand = new SlashCommandBuilder()
 
 const sellCommand = new SlashCommandBuilder()
   .setName('sell')
-  .setDescription('Announce an item for sale (admin only)');
+  .setDescription('Announce an item for sale (admin only)')
+  .addStringOption(option =>
+    option.setName('item')
+      .setDescription('Item name')
+      .setRequired(true)
+  )
+  .addStringOption(option =>
+    option.setName('description')
+      .setDescription('Description')
+      .setRequired(true)
+  )
+  .addNumberOption(option =>
+    option.setName('price_egg_embryo_pair')
+      .setDescription('Price for egg/embryo pair')
+      .setRequired(true)
+  )
+  .addNumberOption(option =>
+    option.setName('price_adult_pair')
+      .setDescription('Price for adult pair')
+      .setRequired(true)
+  )
+  .addStringOption(option =>
+    option.setName('currency')
+      .setDescription('Currency (text only)')
+      .setRequired(true)
+  );
 
 const reviewCommand = new SlashCommandBuilder()
   .setName('review')
@@ -325,28 +350,31 @@ client.on('interactionCreate', async interaction => {
       return interaction.reply({ content: '❌ This command is exclusive for admins.', ephemeral: true });
     }
 
-    const modal = new ModalBuilder()
-      .setCustomId('sell_modal')
-      .setTitle('Announce Sale');
+    const item = interaction.options.getString('item');
+    const description = interaction.options.getString('description');
+    const priceEggEmbryoPair = interaction.options.getNumber('price_egg_embryo_pair');
+    const priceAdultPair = interaction.options.getNumber('price_adult_pair');
+    const currency = interaction.options.getString('currency');
 
-    [
-      ['item', 'Item name'],
-      ['description', 'Description'],
-      ['price', 'Price (numbers only)'],
-      ['currency', 'Currency (text only)']
-    ].forEach(([id, label]) => {
-      modal.addComponents(
-        new ActionRowBuilder().addComponents(
-          new TextInputBuilder()
-            .setCustomId(id)
-            .setLabel(label)
-            .setStyle(id === 'description' ? TextInputStyle.Paragraph : TextInputStyle.Short)
-            .setRequired(true)
-        )
-      );
+    sellDrafts.set(interaction.user.id, {
+      seller: interaction.user,
+      channel: interaction.channel,
+      item,
+      description,
+      priceEggEmbryoPair,
+      priceAdultPair,
+      currency,
+      interaction,
+      timeout: null
     });
 
-    return interaction.showModal(modal);
+    await interaction.reply({
+      content: '📸 Send sale image(s) now (60 seconds)',
+      ephemeral: true
+    });
+
+    const draft = sellDrafts.get(interaction.user.id);
+    draft.timeout = setTimeout(() => sellDrafts.delete(interaction.user.id), 60000);
   }
 
   /* ========= /review ========= */
@@ -605,36 +633,6 @@ client.on('interactionCreate', async interaction => {
       await sendTicketEmbed(draft);
       ticketDrafts.delete(interaction.user.id);
     }, 60000);
-  }
-
-  /* ========= SELL MODAL SUBMIT ========= */
-  if (interaction.isModalSubmit() && interaction.customId === 'sell_modal') {
-
-    const price = Number(interaction.fields.getTextInputValue('price'));
-    const currency = interaction.fields.getTextInputValue('currency');
-
-    if (isNaN(price) || /\d/.test(currency)) {
-      return interaction.reply({ content: '❌ Invalid values.', ephemeral: true });
-    }
-
-    sellDrafts.set(interaction.user.id, {
-      seller: interaction.user,
-      channel: interaction.channel,
-      item: interaction.fields.getTextInputValue('item'),
-      description: interaction.fields.getTextInputValue('description'),
-      price,
-      currency,
-      interaction,
-      timeout: null
-    });
-
-    await interaction.reply({
-      content: '📸 Send sale image(s) now (60 seconds)',
-      ephemeral: true
-    });
-
-    const draft = sellDrafts.get(interaction.user.id);
-    draft.timeout = setTimeout(() => sellDrafts.delete(interaction.user.id), 60000);
   }
 
   /* ========= DURATION ========= */
@@ -1186,7 +1184,8 @@ client.on('messageCreate', async message => {
       .setTitle(sellDraft.item)
       .setDescription(sellDraft.description)
       .addFields(
-        { name: 'Price', value: `${sellDraft.price} ${sellDraft.currency}`, inline: true }
+        { name: 'Price Egg/Embryo Pair', value: `${sellDraft.priceEggEmbryoPair} ${sellDraft.currency}`, inline: true },
+        { name: 'Price Adult Pair', value: `${sellDraft.priceAdultPair} ${sellDraft.currency}`, inline: true }
       )
       .setColor(0x8000FF)
       .setTimestamp();
@@ -1211,7 +1210,8 @@ client.on('messageCreate', async message => {
       sellerId: sellDraft.seller.id,
       item: sellDraft.item,
       description: sellDraft.description,
-      price: sellDraft.price,
+      priceEggEmbryoPair: sellDraft.priceEggEmbryoPair,
+      priceAdultPair: sellDraft.priceAdultPair,
       currency: sellDraft.currency,
       images: files
     });
@@ -1474,7 +1474,7 @@ async function sendGiveawayEmbed(draft) {
     .setDescription('To participate, react with 🎁 to this message.\nThe bot will ignore reactions from bots.')
     .addFields(
       { name: 'Created by', value: `<@${draft.creator.id}>`, inline: true },
-      { name: 'Draw in', value: `<t:${Math.floor(endTime / 1000)}:F>`, inline: true }
+      { name: 'Draw in', value: ``, inline: true }
     )
     .setColor(0x8000FF)
     .setTimestamp(endTime)
@@ -1615,11 +1615,16 @@ async function sendEndDM(userId, auction, isWinner) {
     const user = await client.users.fetch(userId);
     const channel = await client.channels.fetch(auction.channelId);
     const guild = channel.guild;
-    let msg = `The auction for **${auction.item}** (Description: ${auction.description}) has ended with winning bid **${auction.currentBid} ${auction.currency}**.`;
-    if (isWinner) {
-      msg += ` You won! Contact the seller <@${auction.sellerId}> to complete the trade. See details in: ${channel.url}`;
+    let msg;
+    if (auction.hasBids) {
+      msg = `The auction for **${auction.item}** (Description: ${auction.description}) has ended with winning bid **${auction.currentBid} ${auction.currency}**.`;
+      if (isWinner) {
+        msg += ` You won! Contact the seller <@${auction.sellerId}> to complete the trade. See details in: ${channel.url}`;
+      } else {
+        msg += ` The winner is <@${auction.highestBidderId}>. Contact them to complete the trade. See details in: ${channel.url}`;
+      }
     } else {
-      msg += ` The winner is <@${auction.highestBidderId}>. Contact them to complete the trade. See details in: ${channel.url}`;
+      msg = `Your auction for **${auction.item}** (Description: ${auction.description}) has ended with no bids. See details in: ${channel.url}`;
     }
     await user.send(msg);
   } catch (error) {
