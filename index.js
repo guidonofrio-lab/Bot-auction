@@ -19,6 +19,9 @@ const {
   ChannelType
 } = require('discord.js');
 
+const fs = require('fs');
+const SELLS_FILE = './activeSells.json';
+
 /* =========================
    CONFIG
 ========================= */
@@ -104,6 +107,29 @@ let sellCounter = 0;
 let orderCounter = 0;
 let reviewCounter = 0; // Iniciando em 0 para que o primeiro seja 1
 let giveawayCounter = 0;
+
+/* =========================
+   LOAD / SAVE SELLS
+========================= */
+function loadActiveSells() {
+  if (fs.existsSync(SELLS_FILE)) {
+    try {
+      const data = fs.readFileSync(SELLS_FILE, 'utf8');
+      const parsed = JSON.parse(data);
+      for (const [id, sell] of Object.entries(parsed)) {
+        activeSells.set(id, sell);
+      }
+      console.log(`Carregadas ${activeSells.size} vendas ativas do JSON.`);
+    } catch (err) {
+      console.error('Erro ao carregar activeSells.json:', err);
+    }
+  }
+}
+
+function saveActiveSells() {
+  const serializable = Object.fromEntries(activeSells);
+  fs.writeFileSync(SELLS_FILE, JSON.stringify(serializable, null, 2));
+}
 
 /* =========================
    COMMANDS
@@ -218,6 +244,8 @@ async function registerCommands() {
 client.once('ready', async () => {
   console.log(`Auctioneer ONLINE as ${client.user.tag}`);
   await registerCommands();
+
+  loadActiveSells();
 
   // Iniciar verificação periódica de canais de leilão
   setInterval(checkAuctionChannels, CHANNEL_CHECK_INTERVAL);
@@ -1258,6 +1286,8 @@ client.on('messageCreate', async message => {
       currencyAdult: sellDraft.currencyAdult,
       images: files
     });
+
+    saveActiveSells();
 
     sellDrafts.delete(message.author.id);
     return;
