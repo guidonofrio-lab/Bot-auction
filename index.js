@@ -1473,7 +1473,7 @@ function buildAuctionEmbed(data) {
         inline: true
       }
     )
-    .setFooter({ text: `Auction ${auctionId} | OddMan’s Store | ${new Date(data.startTime).toLocaleTimeString()}` });
+    .setFooter({ text: `Auction ${auctionId} | OddMan’s Store | ${new Date(data.startTime || Date.now()).toLocaleString()}` });
 }
 
 function buildAuctionButtons(auctionId) {
