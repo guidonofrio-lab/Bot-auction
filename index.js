@@ -1223,7 +1223,7 @@ client.on('messageCreate', async message => {
     const buttons = buildAuctionButtons(auctionId);
 
     const auctionMessage = await auctionDraft.channel.send({
-      content: `<@&${AUCTION_ROLE_ID}>`,
+      content: `<@&${AUCTION_ROLE_ID}> Auction for **${auctionDraft.item}**`,
       files,
       embeds: [embed],
       components: [buttons]
