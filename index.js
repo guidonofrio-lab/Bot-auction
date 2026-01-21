@@ -1250,6 +1250,7 @@ client.on('messageCreate', async message => {
       item: auctionDraft.item,
       description: auctionDraft.description,
       duration: auctionDraft.duration,
+      startTime: Date.now(),
       endTime,
       endTimeout,
       reminderTimeouts: [],
@@ -1472,7 +1473,7 @@ function buildAuctionEmbed(data) {
         inline: true
       }
     )
-    .setFooter({ text: `Auction ${auctionId} | OddMan’s Store` });
+    .setFooter({ text: `Auction ${auctionId} | OddMan’s Store | ${new Date(data.startTime).toLocaleString()}` });
 }
 
 function buildAuctionButtons(auctionId) {
