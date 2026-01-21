@@ -1457,7 +1457,7 @@ function buildAuctionEmbed(data) {
   const currentBid = data.currentBid ?? initialBid;
   const minIncrement = data.minIncrement ?? data.increment;
   const auctionId = data.auctionId ?? 'N/A';
-  const startUnix = Math.floor(data.startTime / 1000);
+  const startUnix = Math.floor((data.startTime ?? Date.now()) / 1000);
 
   return new EmbedBuilder()
     .setTitle(data.item)
