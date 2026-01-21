@@ -189,6 +189,40 @@ const sellCommand = new SlashCommandBuilder()
       .setRequired(true)
   );
 
+const sellItemCommand = new SlashCommandBuilder()
+  .setName('sellitem')
+  .setDescription('Announce an item for sale with dynamic pricing (admin only)')
+  .addStringOption(option =>
+    option.setName('item')
+      .setDescription('Item name')
+      .setRequired(true)
+  )
+  .addStringOption(option =>
+    option.setName('description')
+      .setDescription('Description')
+      .setRequired(true)
+  )
+  .addStringOption(option =>
+    option.setName('price_ig')
+      .setDescription('Price for IG (numbers, characters, letters allowed)')
+      .setRequired(true)
+  )
+  .addStringOption(option =>
+    option.setName('currency_ig')
+      .setDescription('Currency for IG (text only)')
+      .setRequired(true)
+  )
+  .addNumberOption(option =>
+    option.setName('price_rmt')
+      .setDescription('Price for RMT')
+      .setRequired(true)
+  )
+  .addStringOption(option =>
+    option.setName('currency_rmt')
+      .setDescription('Currency for RMT (text only)')
+      .setRequired(true)
+  );
+
 const reviewCommand = new SlashCommandBuilder()
   .setName('review')
   .setDescription('Submit a review for a trade')
@@ -227,6 +261,15 @@ const clearCommand = new SlashCommandBuilder()
   .setName('clear')
   .setDescription('Clear all messages in the channel (mod/admin only)');
 
+const sellDeleteCommand = new SlashCommandBuilder()
+  .setName('selldelete')
+  .setDescription('Delete an active sale (admin only)')
+  .addStringOption(option =>
+    option.setName('sell_id')
+      .setDescription('The ID of the sale to delete (e.g., #00001)')
+      .setRequired(true)
+  );
+
 /* =========================
    REGISTER COMMANDS
 ========================= */
@@ -234,7 +277,7 @@ async function registerCommands() {
   const rest = new REST({ version: '10' }).setToken(TOKEN);
   await rest.put(
     Routes.applicationGuildCommands(client.user.id, GUILD_ID),
-    { body: [auctionCommand.toJSON(), cancelAuctionCommand.toJSON(), messageCommand.toJSON(), ticketCommand.toJSON(), sellCommand.toJSON(), reviewCommand.toJSON(), memberStatsCommand.toJSON(), giveawayCommand.toJSON(), clearCommand.toJSON()] }
+    { body: [auctionCommand.toJSON(), cancelAuctionCommand.toJSON(), messageCommand.toJSON(), ticketCommand.toJSON(), sellCommand.toJSON(), sellItemCommand.toJSON(), reviewCommand.toJSON(), memberStatsCommand.toJSON(), giveawayCommand.toJSON(), clearCommand.toJSON(), sellDeleteCommand.toJSON()] }
   );
 }
 
@@ -413,6 +456,43 @@ client.on('interactionCreate', async interaction => {
     draft.timeout = setTimeout(() => sellDrafts.delete(interaction.user.id), 60000);
   }
 
+  /* ========= /sellitem ========= */
+  if (interaction.isChatInputCommand() && interaction.commandName === 'sellitem') {
+
+    if (!interaction.member.roles.cache.has(ADMIN_ROLE_ID)) {
+      return interaction.reply({ content: '❌ This command is exclusive for admins.', ephemeral: true });
+    }
+
+    const item = interaction.options.getString('item');
+    const description = interaction.options.getString('description');
+    const priceIg = interaction.options.getString('price_ig');
+    const currencyIg = interaction.options.getString('currency_ig');
+    const priceRmt = interaction.options.getNumber('price_rmt');
+    const currencyRmt = interaction.options.getString('currency_rmt');
+
+    sellDrafts.set(interaction.user.id, {
+      seller: interaction.user,
+      channel: interaction.channel,
+      item,
+      description,
+      priceIg,
+      currencyIg,
+      priceRmt,
+      currencyRmt,
+      interaction,
+      timeout: null,
+      isSellItem: true // Flag para diferenciar no handler
+    });
+
+    await interaction.reply({
+      content: '📸 Send sale image(s) now (60 seconds)',
+      ephemeral: true
+    });
+
+    const draft = sellDrafts.get(interaction.user.id);
+    draft.timeout = setTimeout(() => sellDrafts.delete(interaction.user.id), 60000);
+  }
+
   /* ========= /review ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'review') {
 
@@ -548,6 +628,32 @@ client.on('interactionCreate', async interaction => {
     } while (deleted.size >= 100);
 
     return interaction.editReply({ content: '✅ Channel cleared successfully.', ephemeral: true });
+  }
+
+  /* ========= /selldelete ========= */
+  if (interaction.isChatInputCommand() && interaction.commandName === 'selldelete') {
+
+    if (!interaction.member.roles.cache.has(ADMIN_ROLE_ID)) {
+      return interaction.reply({ content: '❌ This command is exclusive for admins.', ephemeral: true });
+    }
+
+    const sellId = interaction.options.getString('sell_id');
+    const sell = activeSells.get(sellId);
+
+    if (!sell) {
+      return interaction.reply({ content: '❌ Sale not found or inactive.', ephemeral: true });
+    }
+
+    const channel = await client.channels.fetch(sell.channelId).catch(() => null);
+    if (channel) {
+      const message = await channel.messages.fetch(sell.messageId).catch(() => null);
+      if (message) await message.delete().catch(console.error);
+    }
+
+    activeSells.delete(sellId);
+    saveActiveSells();
+
+    return interaction.reply({ content: `✅ Sale ${sellId} deleted successfully.`, ephemeral: true });
   }
 
   /* ========= MODAL SUBMIT ========= */
@@ -766,7 +872,7 @@ client.on('interactionCreate', async interaction => {
     await channel.delete().catch(console.error);
   }
 
-  /* ========= SELL BUTTON - ORDERS AGRUPADAS ========= */
+  /* ========= SELL BUTTON ========= */
   if (interaction.isButton() && interaction.customId.startsWith('buy_item:')) {
 
     const sellId = interaction.customId.split(':')[1];
@@ -779,82 +885,49 @@ client.on('interactionCreate', async interaction => {
     await interaction.deferReply({ ephemeral: true });
 
     const guild = interaction.guild;
-    const buyer = interaction.user;
+    const user = interaction.user;
 
-    // Procura por order aberta existente desse comprador
-    let orderChannel = null;
-    const category = await guild.channels.fetch(TICKET_CATEGORY_ID).catch(() => null);
-    if (category) {
-      for (const ch of category.children.cache.values()) {
-        if (ch.type !== ChannelType.GuildText) continue;
-        if (!ch.name.startsWith('order-')) continue;
-
-        const overwrites = ch.permissionOverwrites.cache;
-        const userOverwrite = overwrites.get(buyer.id);
-        if (userOverwrite && userOverwrite.allow.has(PermissionFlagsBits.ViewChannel)) {
-          orderChannel = ch;
-          break;
+    const orderChannel = await guild.channels.create({
+      name: `order-${String(++orderCounter).padStart(4, '0')}-${user.username}`,
+      type: ChannelType.GuildText,
+      parent: TICKET_CATEGORY_ID,
+      permissionOverwrites: [
+        {
+          id: guild.roles.everyone.id,
+          deny: [PermissionFlagsBits.ViewChannel]
+        },
+        {
+          id: user.id,
+          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+        },
+        {
+          id: MOD_ROLE_ID,
+          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+        },
+        {
+          id: ADMIN_ROLE_ID,
+          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
+        },
+        {
+          id: client.user.id,
+          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
         }
-      }
-    }
+      ]
+    });
 
-    const isNewOrder = !orderChannel;
-
-    if (isNewOrder) {
-      orderChannel = await guild.channels.create({
-        name: `order-${String(++orderCounter).padStart(4, '0')}-${buyer.username}`,
-        type: ChannelType.GuildText,
-        parent: TICKET_CATEGORY_ID,
-        permissionOverwrites: [
-          { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
-          { id: buyer.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
-          { id: MOD_ROLE_ID, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
-          { id: ADMIN_ROLE_ID, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] },
-          { id: client.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }
-        ]
-      });
-
-      const welcomeEmbed = new EmbedBuilder()
-        .setColor(0x8000FF)
-        .setTitle('New Purchase Order')
-        .setDescription(`Wellcome <@${buyer.id}>!\nUse this channel to talk to the store about your purchase.`)
-        .addFields({ name: 'How to proceed', value: '• Tell us if you want a pair of eggs/embryos or a pair of adults\n• Payment method\n• And if you have any questions' })
-        .setFooter({ text: 'OddMan’s Store' });
-
-      const closeButton = new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId('close_order')
-          .setLabel('Close Order')
-          .setStyle(ButtonStyle.Danger)
-      );
-
-      await orderChannel.send({
-        content: `<@&${STORE_ROLE_ID}> New order from <@${buyer.id}>`,
-        embeds: [welcomeEmbed],
-        components: [closeButton]
-      });
-    }
-
-    // Sempre adiciona o novo item na order (nova ou existente)
-    const itemEmbed = new EmbedBuilder()
-      .setColor(isNewOrder ? 0x8000FF : 0x8000FF)
-      .setTitle(isNewOrder ? 'New Order Started' : 'Item Added to Existing Order')
-      .setDescription(`**Item:** ${sell.item}\n**Description:** ${sell.description}`)
-      .addFields(
-        { name: 'Price Egg/Embryo Pair', value: `${sell.priceEggEmbryoPair} ${sell.currencyEggEmbryo}`, inline: true },
-        { name: 'Price Adult Pair', value: `${sell.priceAdultPair} ${sell.currencyAdult}`, inline: true }
-      )
-      .setFooter({ text: 'OddMan’s Store' });
+    const closeButton = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('close_order')
+        .setLabel('Close Order')
+        .setStyle(ButtonStyle.Danger)
+    );
 
     await orderChannel.send({
-      content: `<@&${STORE_ROLE_ID}>`,
-      embeds: [itemEmbed]
+      content: `<@${user.id}>, do you want a egg/embryo or adult pair? \nWhat is the payment method? \nItem: **${sell.item}**, \nDescription: **${sell.description}**, \nPrice Egg/Embryo pair: **${sell.priceEggEmbryoPair} ${sell.currencyEggEmbryo}**.\nPrice Adult pair: **${sell.priceAdultPair} ${sell.currencyAdult}**. \n<@&${STORE_ROLE_ID}>`,
+      components: [closeButton]
     });
 
-    return interaction.editReply({
-      content: `✅ ${isNewOrder ? 'Order Created' : 'Item Added to Existing Order'}: ${orderChannel}`,
-      ephemeral: true
-    });
+    return interaction.editReply({ content: `✅ Order created: ${orderChannel}`, ephemeral: true });
   }
 
   if (interaction.isButton() && interaction.customId === 'close_order') {
@@ -1248,7 +1321,7 @@ client.on('messageCreate', async message => {
     await message.delete().catch(() => null);
     await sellDraft.interaction.deleteReply().catch(() => null);
 
-    const sellId = `sell_${Date.now()}`;
+    const sellId = `#${String(++sellCounter).padStart(5, '0')}`;
 
     const embed = new EmbedBuilder()
       .setTitle(sellDraft.item)
@@ -1258,7 +1331,7 @@ client.on('messageCreate', async message => {
         { name: 'Price Adult Pair', value: `${sellDraft.priceAdultPair} ${sellDraft.currencyAdult}`, inline: true }
       )
       .setColor(0x8000FF)
-      .setFooter({ text: `OddMan’s Store` });
+      .setFooter({ text: `Sell ${sellId} | OddMan’s Store` });
 
     const buttons = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
@@ -1730,3 +1803,4 @@ async function checkAuctionChannels() {
    LOGIN
 ========================= */
 client.login(TOKEN);
+```, or
