@@ -1457,6 +1457,7 @@ function buildAuctionEmbed(data) {
   const currentBid = data.currentBid ?? initialBid;
   const minIncrement = data.minIncrement ?? data.increment;
   const auctionId = data.auctionId ?? 'N/A';
+  const startUnix = Math.floor(data.startTime / 1000);
 
   return new EmbedBuilder()
     .setTitle(data.item)
@@ -1473,7 +1474,7 @@ function buildAuctionEmbed(data) {
         inline: true
       }
     )
-    .setFooter({ text: `Auction ${auctionId} | OddMan’s Store | ${new Date(data.startTime).getHours().toString().padStart(2, '0')}:${new Date(data.startTime).getMinutes().toString().padStart(2, '0')}` });
+    .setFooter({ text: `Auction ${auctionId} | OddMan’s Store | <t:${startUnix}:t>` });
 }
 
 function buildAuctionButtons(auctionId) {
