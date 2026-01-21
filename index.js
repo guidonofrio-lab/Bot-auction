@@ -1472,9 +1472,14 @@ function buildAuctionEmbed(data) {
         name: 'Highest Bidder',
         value: data.highestBidderId ? `<@${data.highestBidderId}>` : 'No bids yet',
         inline: true
+      },
+      {
+        name: 'Started At',
+        value: `<t:${startUnix}:t> • <t:${startUnix}:R>`,
+        inline: true
       }
     )
-    .setFooter({ text: `Auction ${auctionId} | OddMan’s Store | <t:${startUnix}:t>` });
+    .setFooter({ text: `Auction ${auctionId} | OddMan’s Store` });
 }
 
 function buildAuctionButtons(auctionId) {
