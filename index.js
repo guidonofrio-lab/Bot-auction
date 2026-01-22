@@ -1,6 +1,17 @@
 require('dotenv').config();
 
 const {
+  buildAuctionEmbed,
+  buildAuctionButtons,
+  repostAuction,
+  sendOutbidDM,
+  sendTenMinDMs,
+  sendBidDMToSeller,
+  sendEndDM,
+  endGiveaway
+} = require('./src/helpers');
+
+const {
   AUTO_BID_DELAY,
   SNIPER_EXTENSION,
   CHANNEL_CHECK_INTERVAL,
@@ -610,73 +621,6 @@ function scheduleAutoBid(auction, lastBidderId) {
   }, AUTO_BID_DELAY);
 }
 
-/* =========================
-   HELPERS
-========================= */
-function buildAuctionEmbed(data) {
-
-  const initialBid = data.initialBid ?? data.bid; // Correção para drafts iniciais
-  const currentBid = data.currentBid ?? initialBid;
-  const minIncrement = data.minIncrement ?? data.increment;
-  const auctionId = data.auctionId ?? 'N/A';
-  const startUnix = Math.floor((data.startTime ?? Date.now()) / 1000);
-
-  return new EmbedBuilder()
-    .setTitle(data.item)
-    .setDescription(data.description)
-    .setColor(0x8000FF)
-    .addFields(
-      { name: 'Initial Bid', value: `${initialBid} ${data.currency}`, inline: true },
-      { name: 'Current Bid', value: `${currentBid} ${data.currency}`, inline: true },
-      { name: 'Min Increment', value: `${minIncrement} ${data.currency}`, inline: true },
-      { name: 'Duration', value: `${data.duration} hours`, inline: true },
-      {
-        name: 'Highest Bidder',
-        value: data.highestBidderId ? `<@${data.highestBidderId}>` : 'No bids yet',
-        inline: true
-      },
-      {
-        name: 'Started At',
-        value: `<t:${startUnix}:t> • <t:${startUnix}:R>`,
-        inline: true
-      }
-    )
-    .setFooter({ text: `Auction ${auctionId} | OddMan’s Store` });
-}
-
-function buildAuctionButtons(auctionId) {
-  return new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`bid_min:${auctionId}`).setLabel('Bid Min Increment').setStyle(ButtonStyle.Success),
-    new ButtonBuilder().setCustomId(`bid_custom:${auctionId}`).setLabel('Custom Bid').setStyle(ButtonStyle.Primary),
-    new ButtonBuilder().setCustomId(`bid_auto:${auctionId}`).setLabel('Set Auto-Bid').setStyle(ButtonStyle.Danger)
-  );
-}
-
-async function repostAuction(auction) {
-
-  if (auction.isUpdating) return;
-  auction.isUpdating = true;
-
-  try {
-    const channel = await client.channels.fetch(auction.channelId);
-    const oldMessage = await channel.messages.fetch(auction.messageId).catch(() => null);
-    if (oldMessage) await oldMessage.delete().catch(() => null);
-
-    const embed = buildAuctionEmbed(auction);
-    const buttons = buildAuctionButtons(auction.auctionId);
-
-    const newMsg = await channel.send({
-      files: auction.images,
-      embeds: [embed],
-      components: [buttons]
-    });
-
-    auction.messageId = newMsg.id;
-  } finally {
-    auction.isUpdating = false;
-  }
-}
-
 function checkAntiSniper(auction) {
   const timeRemaining = auction.endTime - Date.now();
   if (timeRemaining <= SNIPER_EXTENSION) {
@@ -812,34 +756,6 @@ async function sendGiveawayEmbed(draft) {
   });
 }
 
-async function endGiveaway(giveawayId) {
-  const giveaway = activeGiveaways.get(giveawayId);
-  if (!giveaway) return;
-
-  const channel = await client.channels.fetch(giveaway.channelId);
-  const message = await channel.messages.fetch(giveaway.messageId).catch(() => null);
-  if (!message) {
-    activeGiveaways.delete(giveawayId);
-    return;
-  }
-
-  const reaction = message.reactions.cache.get(GIVEAWAY_EMOJI);
-  if (reaction) {
-    const users = await reaction.users.fetch();
-    const participants = users.filter(user => !user.bot);
-    if (participants.size > 0) {
-      const winner = participants.random();
-      await channel.send(`🎉 The winner of the giveaway **${giveaway.item}** is <@${winner.id}>! Congratulations!`);
-    } else {
-      await channel.send(`❌ The giveaway **${giveaway.item}** ended without participants.`);
-    }
-  } else {
-    await channel.send(`❌ The giveaway **${giveaway.item}** ended without reactions.`);
-  }
-
-  activeGiveaways.delete(giveawayId);
-}
-
 function scheduleReminders(auction) {
   const durationMs = auction.duration * 60 * 60 * 1000;
   const reminders = [];
@@ -888,60 +804,6 @@ function scheduleReminders(auction) {
   const tenMinMs = auction.endTime - Date.now() - 10 * 60 * 1000;
   if (tenMinMs > 0) {
     auction.tenMinDmTimeout = setTimeout(() => sendTenMinDMs(auction), tenMinMs);
-  }
-}
-
-async function sendOutbidDM(userId, auction) {
-  try {
-    const user = await client.users.fetch(userId);
-    const channel = await client.channels.fetch(auction.channelId);
-    await user.send(`Your bid on **${auction.item}** was outbid. Check it now in ${channel.url}`);
-  } catch (error) {
-    console.error('Failed to send outbid DM:', error);
-  }
-}
-
-async function sendTenMinDMs(auction) {
-  for (const bidderId of auction.bidders) {
-    try {
-      const user = await client.users.fetch(bidderId);
-      const channel = await client.channels.fetch(auction.channelId);
-      await user.send(`The auction for **${auction.item}** is ending in 10 minutes! Check it in ${channel.url}`);
-    } catch (error) {
-      console.error('Failed to send 10min DM:', error);
-    }
-  }
-}
-
-async function sendBidDMToSeller(sellerId, auction, bidAmount, bidderId) {
-  try {
-    const user = await client.users.fetch(sellerId);
-    const channel = await client.channels.fetch(auction.channelId);
-    await user.send(`New bid on your auction for **${auction.item}** in ${channel}: **${bidAmount} ${auction.currency}** by <@${bidderId}>.`);
-  } catch (error) {
-    console.error('Failed to send bid DM to seller:', error);
-  }
-}
-
-async function sendEndDM(userId, auction, isWinner) {
-  try {
-    const user = await client.users.fetch(userId);
-    const channel = await client.channels.fetch(auction.channelId);
-    const guild = channel.guild;
-    let msg;
-    if (auction.hasBids) {
-      msg = `The auction for **${auction.item}** (Description: ${auction.description}) has ended with winning bid **${auction.currentBid} ${auction.currency}**.`;
-      if (isWinner) {
-        msg += ` You won! Contact the seller <@${auction.sellerId}> to complete the trade. See details in: ${channel.url}`;
-      } else {
-        msg += ` The winner is <@${auction.highestBidderId}>. Contact them to complete the trade. See details in: ${channel.url}`;
-      }
-    } else {
-      msg = `Your auction for **${auction.item}** (Description: ${auction.description}) has ended with no bids. See details in: ${channel.url}`;
-    }
-    await user.send(msg);
-  } catch (error) {
-    console.error('Failed to send end DM:', error);
   }
 }
 
