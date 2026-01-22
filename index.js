@@ -1,6 +1,17 @@
 require('dotenv').config();
 
 const {
+  scheduleAutoBid,
+  checkAntiSniper,
+  endAuction
+} = require('./src/helpers/auctionCore');
+
+const {
+  loadActiveSells,
+  saveActiveSells
+} = require('./src/helpers/sellStorage');
+
+const {
   buildAuctionEmbed,
   buildAuctionButtons,
   repostAuction,
