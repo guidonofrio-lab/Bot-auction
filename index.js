@@ -1,8 +1,6 @@
 require('dotenv').config();
 
 const {
-  scheduleAutoBid,
-  checkAntiSniper,
   endAuction,
   scheduleReminders
 } = require('./src/helpers/auctionCore');
@@ -389,7 +387,10 @@ client.on('messageCreate', async message => {
     });
 
     const endTime = Date.now() + (auctionDraft.duration * 60 * 60 * 1000);
-    const endTimeout = setTimeout(() => endAuction(auctionId), auctionDraft.duration * 60 * 60 * 1000);
+    const endTimeout = setTimeout(
+  () => endAuction(client, auctionId),
+  auctionDraft.duration * 60 * 60 * 1000
+);
 
     const auction = {
       auctionId,
@@ -417,7 +418,7 @@ client.on('messageCreate', async message => {
       bidders: new Set()
     };
 
-    scheduleReminders(auction);
+    scheduleReminders(client, auction);
     activeAuctions.set(auctionId, auction);
 
     auctionDrafts.delete(message.author.id);
