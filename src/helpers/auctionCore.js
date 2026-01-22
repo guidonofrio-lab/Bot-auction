@@ -9,13 +9,66 @@ const {
   activeAuctions
 } = require('../utils/state');
 
-const {
-  repostAuction,
-  sendOutbidDM,
-  sendBidDMToSeller,
-  sendTenMinDMs,
-  sendEndDM
-} = require('./index');
+const { repostAuction } = require('./repostAuction');
+const { sendOutbidDM } = require('./sendOutbidDM');
+const { sendBidDMToSeller } = require('./sendBidDMToSeller');
+const { sendTenMinDMs } = require('./sendTenMinDMs');
+const { sendEndDM } = require('./sendEndDM');
+
+function scheduleReminders(client, auction) {
+  const durationMs = auction.duration * 60 * 60 * 1000;
+  const reminders = [];
+
+  switch (auction.duration) {
+    case 0.5:
+      reminders.push({ time: 15 * 60 * 1000, text: '15 minutes' });
+      reminders.push({ time: 5 * 60 * 1000, text: '5 minutes' });
+      break;
+    case 12:
+      reminders.push({ time: durationMs / 2, text: '6 hours' });
+      reminders.push({ time: 30 * 60 * 1000, text: '30 minutes' });
+      break;
+    case 24:
+      reminders.push({ time: durationMs / 2, text: '12 hours' });
+      reminders.push({ time: durationMs / 4, text: '6 hours' });
+      reminders.push({ time: 30 * 60 * 1000, text: '30 minutes' });
+      break;
+    case 36:
+      reminders.push({ time: 24 * 60 * 60 * 1000, text: '24 hours' });
+      reminders.push({ time: 12 * 60 * 60 * 1000, text: '12 hours' });
+      reminders.push({ time: 6 * 60 * 60 * 1000, text: '6 hours' });
+      reminders.push({ time: 30 * 60 * 1000, text: '30 minutes' });
+      break;
+    case 48:
+      reminders.push({ time: 36 * 60 * 60 * 1000, text: '36 hours' });
+      reminders.push({ time: 24 * 60 * 60 * 1000, text: '24 hours' });
+      reminders.push({ time: 12 * 60 * 60 * 1000, text: '12 hours' });
+      reminders.push({ time: 6 * 60 * 60 * 1000, text: '6 hours' });
+      reminders.push({ time: 30 * 60 * 1000, text: '30 minutes' });
+      break;
+  }
+
+  reminders.forEach(rem => {
+    const timeoutMs = auction.endTime - Date.now() - rem.time;
+    if (timeoutMs > 0) {
+      const t = setTimeout(async () => {
+        const channel = await client.channels.fetch(auction.channelId);
+        await channel.send(
+          `<@&${AUCTION_ROLE_ID}> Auction for **${auction.item}** ending in ${rem.text}!`
+        );
+      }, timeoutMs);
+      auction.reminderTimeouts.push(t);
+    }
+  });
+
+  const tenMinMs = auction.endTime - Date.now() - 10 * 60 * 1000;
+  if (tenMinMs > 0) {
+    auction.tenMinDmTimeout = setTimeout(
+      () => sendTenMinDMs(client, auction),
+      tenMinMs
+    );
+  }
+}
 
 async function scheduleAutoBid(client, auction, lastBidderId) {
   if (auction.autoBidTimeout) return;
