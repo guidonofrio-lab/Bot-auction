@@ -1,6 +1,18 @@
 require('dotenv').config();
 
 const {
+  auctionDrafts,
+  activeAuctions,
+  messageDrafts,
+  ticketDrafts,
+  sellDrafts,
+  activeSells,
+  giveawayDrafts,
+  activeGiveaways,
+  counters
+} = require('./src/utils/state');
+
+const {
   Client,
   GatewayIntentBits,
   Partials,
@@ -106,13 +118,6 @@ const reviews = new Map(); // reviewId => {sellerId, buyerId, stars, feedback, a
 const userStats = new Map(); // userId => {totalStars: 0, reviewCount: 0, reviews: []}
 const giveawayDrafts = new Map();
 const activeGiveaways = new Map();
-
-let auctionCounter = 0;
-let ticketCounter = 0;
-let sellCounter = 0;
-let orderCounter = 0;
-let reviewCounter = 0; // Iniciando em 0 para que o primeiro seja 1
-let giveawayCounter = 0;
 
 /* =========================
    LOAD / SAVE SELLS
@@ -404,7 +409,7 @@ client.on('messageCreate', async message => {
     await message.delete().catch(() => null);
     await auctionDraft.interaction.deleteReply().catch(() => null);
 
-    const auctionId = `#${String(++auctionCounter).padStart(5, '0')}`;
+    const auctionId = `#${String(++counters.auction).padStart(5, '0')}`;
 
     const embed = buildAuctionEmbed({ ...auctionDraft, auctionId });
     const buttons = buildAuctionButtons(auctionId);
@@ -510,7 +515,7 @@ client.on('messageCreate', async message => {
     await message.delete().catch(() => null);
     await sellDraft.interaction.deleteReply().catch(() => null);
 
-    const sellId = `#${String(++sellCounter).padStart(5, '0')}`;
+    const sellId = `#${String(++counters.sell).padStart(5, '0')}`;
 
     const embed = new EmbedBuilder()
       .setTitle(sellDraft.item)
@@ -803,7 +808,7 @@ async function sendTicketEmbed(draft) {
 }
 
 async function sendGiveawayEmbed(draft) {
-  const giveawayId = `#${String(++giveawayCounter).padStart(5, '0')}`;
+  const giveawayId = `#${String(++counters.giveaway).padStart(5, '0')}`;
 
   const endTime = Date.now() + draft.duration * 60 * 60 * 1000;
   const endUnix = Math.floor(endTime / 1000);
