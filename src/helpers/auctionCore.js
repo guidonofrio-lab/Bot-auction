@@ -9,11 +9,13 @@ const {
   activeAuctions
 } = require('../utils/state');
 
-const { repostAuction } = require('./repostAuction');
-const { sendOutbidDM } = require('./sendOutbidDM');
-const { sendBidDMToSeller } = require('./sendBidDMToSeller');
-const { sendTenMinDMs } = require('./sendTenMinDMs');
-const { sendEndDM } = require('./sendEndDM');
+const {
+  repostAuction,
+  sendOutbidDM,
+  sendBidDMToSeller,
+  sendTenMinDMs,
+  sendEndDM
+} = require('./index');
 
 function scheduleReminders(client, auction) {
   const durationMs = auction.duration * 60 * 60 * 1000;
