@@ -877,4 +877,4 @@ scheduleAutoBid(client, auction, interaction.user.id);
       ephemeral: true
     });
   }
-});
+};
