@@ -132,5 +132,6 @@ async function endAuction(client, auctionId) {
 module.exports = {
   scheduleAutoBid,
   checkAntiSniper,
-  endAuction
+  endAuction,
+  scheduleReminders
 };
