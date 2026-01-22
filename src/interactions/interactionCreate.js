@@ -9,6 +9,7 @@ const {
   auctionDrafts,
   activeAuctions
 } = require('../utils/state');
+const { AUCTION_ROLE_ID } = require('../config/constants');
 
 module.exports = async function interactionCreateHandler(client, interaction) {
   /* ========= /auction ========= */
