@@ -262,7 +262,7 @@ module.exports = async function interactionCreateHandler(client, interaction) {
       return interaction.reply({ content: '❌ You cannot review yourself.', ephemeral: true });
     }
 
-    const reviewId = ++reviewCounter;
+    const reviewId = ++counters.review;
 
     // Armazenar review (aqui assumindo que o reviewer é o buyer e target é seller, mas como bidirectional, talvez inverter baseado em contexto; por simplicidade, armazenamos como is)
     reviews.set(reviewId, {
@@ -476,7 +476,7 @@ module.exports = async function interactionCreateHandler(client, interaction) {
 
     const draft = giveawayDrafts.get(interaction.user.id);
     draft.timeout = setTimeout(async () => {
-      await sendGiveawayEmbed(draft);
+      await sendGiveawayEmbed(client, draft);
       giveawayDrafts.delete(interaction.user.id);
     }, 60000);
   }
@@ -501,7 +501,7 @@ module.exports = async function interactionCreateHandler(client, interaction) {
 
     const draft = messageDrafts.get(interaction.user.id);
     draft.timeout = setTimeout(async () => {
-      await sendMessageEmbed(draft);
+      await sendMessageEmbed(client, draft);
       messageDrafts.delete(interaction.user.id);
     }, 60000);
   }
@@ -526,7 +526,7 @@ module.exports = async function interactionCreateHandler(client, interaction) {
 
     const draft = ticketDrafts.get(interaction.user.id);
     draft.timeout = setTimeout(async () => {
-      await sendTicketEmbed(draft);
+      await sendTicketEmbed(client, draft);
       ticketDrafts.delete(interaction.user.id);
     }, 60000);
   }
@@ -573,7 +573,7 @@ module.exports = async function interactionCreateHandler(client, interaction) {
     const user = interaction.user;
 
     const ticketChannel = await guild.channels.create({
-      name: `ticket-${String(++ticketCounter).padStart(4, '0')}-${user.username}`,
+      name: `ticket-${String(++counters.ticket).padStart(4, '0')}-${user.username}`,
       type: ChannelType.GuildText,
       parent: TICKET_CATEGORY_ID,
       permissionOverwrites: [
@@ -641,7 +641,7 @@ module.exports = async function interactionCreateHandler(client, interaction) {
     const user = interaction.user;
 
     const orderChannel = await guild.channels.create({
-      name: `order-${String(++orderCounter).padStart(4, '0')}-${user.username}`,
+      name: `order-${String(++counters.order).padStart(4, '0')}-${user.username}`,
       type: ChannelType.GuildText,
       parent: TICKET_CATEGORY_ID,
       permissionOverwrites: [
