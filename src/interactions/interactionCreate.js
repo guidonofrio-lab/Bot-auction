@@ -1,4 +1,11 @@
 const {
+  scheduleAutoBid,
+  checkAntiSniper
+} = require('../helpers/auctionCore');
+
+const { saveActiveSells } = require('../helpers/sellStorage');
+
+const {
   buildAuctionEmbed,
   buildAuctionButtons,
   repostAuction,
@@ -112,7 +119,11 @@ module.exports = async function interactionCreateHandler(client, interaction) {
     if (auction.tenMinDmTimeout) clearTimeout(auction.tenMinDmTimeout);
 
     // Deletar a mensagem do leilão
-    const channel = await client.channels.fetch(auction.channelId);
+    const channel = await client.channels.fetch(auction.channelId).catch(() => null);
+if (!channel) {
+  activeAuctions.delete(auctionId);
+  return interaction.reply({ content: `✅ Auction ${auctionId} canceled.`, ephemeral: true });
+}
     const auctionMessage = await channel.messages.fetch(auction.messageId).catch(() => null);
     if (auctionMessage) await auctionMessage.delete().catch(() => null);
 
@@ -734,8 +745,8 @@ module.exports = async function interactionCreateHandler(client, interaction) {
 
       sendBidDMToSeller(client, auction.sellerId, auction, auction.currentBid, interaction.user.id);
 
-      checkAntiSniper(auction);
-      scheduleAutoBid(auction, interaction.user.id);
+      checkAntiSniper(client, auction);
+scheduleAutoBid(client, auction, interaction.user.id);
       await repostAuction(client, auction);
     }
 
@@ -819,8 +830,8 @@ module.exports = async function interactionCreateHandler(client, interaction) {
 
     sendBidDMToSeller(client, auction.sellerId, auction, auction.currentBid, interaction.user.id);
 
-    checkAntiSniper(auction);
-    scheduleAutoBid(auction, interaction.user.id);
+    checkAntiSniper(client, auction);
+scheduleAutoBid(client, auction, interaction.user.id);
     await repostAuction(client, auction);
 
     await interaction.deleteReply();
@@ -837,12 +848,13 @@ module.exports = async function interactionCreateHandler(client, interaction) {
       return interaction.reply({ content: '❌ Max bid must be higher than current bid.', ephemeral: true });
     }
 
+    if (!auction.autoBids) auction.autoBids = new Map();
     auction.autoBids.set(interaction.user.id, max);
     auction.bidders.add(interaction.user.id);
 
     // se já tem lances e não é o líder, agenda reação
     if (auction.hasBids && auction.highestBidderId !== interaction.user.id) {
-      scheduleAutoBid(auction, auction.highestBidderId);
+      scheduleAutoBid(client, auction, auction.highestBidderId);
     }
 
     // se leilão vazio, assume imediatamente
@@ -856,7 +868,7 @@ module.exports = async function interactionCreateHandler(client, interaction) {
 
       sendBidDMToSeller(client, auction.sellerId, auction, auction.currentBid, interaction.user.id);
 
-      checkAntiSniper(auction);
+      checkAntiSniper(client, auction);
       await repostAuction(client, auction);
     }
 
