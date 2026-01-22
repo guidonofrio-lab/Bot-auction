@@ -21,7 +21,6 @@ const {
 
 const fs = require('fs');
 const SELLS_FILE = './activeSells.json';
-const { interactionCreateHandler } = require('./src/interactions');
 
 client.on('interactionCreate', interaction =>
   interactionCreateHandler(client, interaction)
@@ -52,6 +51,7 @@ const client = new Client({
 /* =========================
    ENV
 ========================= */
+const { interactionCreateHandler } = require('./src/interactions');
 const TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
 
