@@ -1,6 +1,34 @@
 require('dotenv').config();
 
 const {
+  AUTO_BID_DELAY,
+  SNIPER_EXTENSION,
+  CHANNEL_CHECK_INTERVAL,
+
+  AUCTION_ROLE_ID,
+  AUTOBID_ROLE_ID,
+  STORE_ROLE_ID,
+
+  VERIFICATION_CHANNEL_ID,
+  VERIFICATION_MESSAGE_ID,
+  VERIFIED_ROLE_ID,
+  VERIFICATION_EMOJI,
+
+  ROLE_REACTION_CHANNEL_ID,
+  ROLE_REACTION_MESSAGE_ID,
+  ROLE_EMOJI_MAP,
+
+  TICKET_CATEGORY_ID,
+  CATEGORY_DURATIONS,
+
+  LOG_CHANNEL_ID,
+  REVIEWS_CHANNEL_ID,
+  GIVEAWAY_CHANNEL_ID,
+
+  GIVEAWAY_EMOJI
+} = require('./src/config/constants');
+
+const {
   auctionDrafts,
   activeAuctions,
   messageDrafts,
@@ -35,13 +63,6 @@ const fs = require('fs');
 const SELLS_FILE = './activeSells.json';
 
 /* =========================
-   CONFIG
-========================= */
-const AUTO_BID_DELAY = 15000;
-const SNIPER_EXTENSION = 5 * 60 * 1000; // 5 minutos em ms
-const CHANNEL_CHECK_INTERVAL = 30 * 60 * 1000; // 30 minutos
-
-/* =========================
    CLIENT
 ========================= */
 const client = new Client({
@@ -67,43 +88,6 @@ client.on('interactionCreate', interaction =>
 
 const TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
-
-const AUCTION_ROLE_ID = '1461781456320725156';
-const AUTOBID_ROLE_ID = '1461781794385952941';
-const STORE_ROLE_ID = '1462649101496614975';
-
-const MOD_ROLE_ID = process.env.MODERATOR_ROLE_ID;
-const ADMIN_ROLE_ID = process.env.ADMIN_ROLE_ID;
-
-const VERIFICATION_CHANNEL_ID = '1462280187512356926';
-const VERIFICATION_MESSAGE_ID = '1463269430502097109';
-const VERIFIED_ROLE_ID = '1462250487318577353';
-const VERIFICATION_EMOJI = '🦖';
-
-const ROLE_REACTION_CHANNEL_ID = '1462515750559547606';
-const ROLE_REACTION_MESSAGE_ID = '1463471902013128760';
-const ROLE_EMOJI_MAP = {
-  '💰': '1461781456320725156',
-  '⚔️': '1462513611510513775',
-  '🎉': '1462513809410494596',
-  '🧬': '1462513906663686236',
-  '📜': '1462513993401766002',
-  '🦕': '1462514079683051622'
-};
-
-const TICKET_CATEGORY_ID = '1462602043347828746';
-
-const CATEGORY_DURATIONS = {
-  '1461782523620098233': [12, 24, 36], // RMT
-  '1461830930640539762': [12, 24, 36, 48], // Base
-  '1461787386550816869': [12, 24], // Ingame
-  '1461829563431784600': [12] // Blueprints
-};
-
-const LOG_CHANNEL_ID = '1461833885120729333';
-const REVIEWS_CHANNEL_ID = '1462942331752808645';
-const GIVEAWAY_CHANNEL_ID = '1462748402939858964';
-const GIVEAWAY_EMOJI = '🎁';
 
 /* =========================
    LOAD / SAVE SELLS
