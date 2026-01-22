@@ -52,10 +52,12 @@ function scheduleReminders(client, auction) {
     const timeoutMs = auction.endTime - Date.now() - rem.time;
     if (timeoutMs > 0) {
       const t = setTimeout(async () => {
-        const channel = await client.channels.fetch(auction.channelId);
-        await channel.send(
-          `<@&${AUCTION_ROLE_ID}> Auction for **${auction.item}** ending in ${rem.text}!`
-        );
+        const channel = await client.channels.fetch(auction.channelId).catch(() => null);
+if (!channel) return;
+
+await channel.send(
+  `<@&${AUCTION_ROLE_ID}> Auction for **${auction.item}** ending in ${rem.text}!`
+);
       }, timeoutMs);
       auction.reminderTimeouts.push(t);
     }
@@ -102,10 +104,12 @@ async function scheduleAutoBid(client, auction, lastBidderId) {
     auction.hasBids = true;
     auction.bidders.add(bestUser);
 
-    const channel = await client.channels.fetch(auction.channelId);
-    await channel.send(
-      `<@${bestUser}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
-    );
+    const channel = await client.channels.fetch(auction.channelId).catch(() => null);
+if (!channel) return;
+
+await channel.send(
+  `<@${bestUser}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
+);
 
     if (previousHighest && previousHighest !== bestUser) {
       sendOutbidDM(client, previousHighest, auction);
@@ -131,8 +135,11 @@ function checkAntiSniper(client, auction) {
     );
 
     client.channels.fetch(auction.channelId)
-      .then(channel => channel.send('⏱ Anti-sniper activated! Auction extended by 5 minutes.'))
-      .catch(console.error);
+  .then(channel => {
+    if (!channel) return;
+    channel.send('⏱ Anti-sniper activated! Auction extended by 5 minutes.');
+  })
+  .catch(() => null);
 
     auction.reminderTimeouts.forEach(t => clearTimeout(t));
     auction.reminderTimeouts = [];
@@ -145,7 +152,8 @@ async function endAuction(client, auctionId) {
   const auction = activeAuctions.get(auctionId);
   if (!auction) return;
 
-  const channel = await client.channels.fetch(auction.channelId);
+  const channel = await client.channels.fetch(auction.channelId).catch(() => null);
+if (!channel) return;
 
   if (auction.hasBids) {
     await channel.send({
@@ -170,7 +178,8 @@ async function endAuction(client, auctionId) {
     sendEndDM(client, auction.sellerId, auction, false);
   }
 
-  const logChannel = await client.channels.fetch(LOG_CHANNEL_ID);
+  const logChannel = await client.channels.fetch(LOG_CHANNEL_ID).catch(() => null);
+if (!logChannel) return;
   await logChannel.send({
     embeds: [{
       title: `Auction Log: ${auction.item}`,
@@ -188,3 +197,4 @@ module.exports = {
   endAuction,
   scheduleReminders
 };
+}
