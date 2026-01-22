@@ -106,20 +106,6 @@ const GIVEAWAY_CHANNEL_ID = '1462748402939858964';
 const GIVEAWAY_EMOJI = '🎁';
 
 /* =========================
-   STORAGE
-========================= */
-const auctionDrafts = new Map();
-const activeAuctions = new Map();
-const messageDrafts = new Map();
-const ticketDrafts = new Map();
-const sellDrafts = new Map();
-const activeSells = new Map();
-const reviews = new Map(); // reviewId => {sellerId, buyerId, stars, feedback, auctionId?}
-const userStats = new Map(); // userId => {totalStars: 0, reviewCount: 0, reviews: []}
-const giveawayDrafts = new Map();
-const activeGiveaways = new Map();
-
-/* =========================
    LOAD / SAVE SELLS
 ========================= */
 function loadActiveSells() {
