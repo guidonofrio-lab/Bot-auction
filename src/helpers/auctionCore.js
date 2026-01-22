@@ -197,4 +197,4 @@ module.exports = {
   endAuction,
   scheduleReminders
 };
-}
+
