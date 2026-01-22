@@ -1,4 +1,18 @@
 const {
+  buildAuctionEmbed,
+  buildAuctionButtons,
+  repostAuction,
+  sendOutbidDM,
+  sendTenMinDMs,
+  sendBidDMToSeller,
+  sendEndDM,
+  sendGiveawayEmbed,
+  sendMessageEmbed,
+  sendTicketEmbed,
+  endGiveaway
+} = require('../helpers');
+
+const {
   ModalBuilder,
   TextInputBuilder,
   TextInputStyle,
@@ -715,14 +729,14 @@ module.exports = async function interactionCreateHandler(client, interaction) {
       );
 
       if (previousHighest && previousHighest !== interaction.user.id) {
-        sendOutbidDM(previousHighest, auction);
+        sendOutbidDM(client, previousHighest, auction);
       }
 
-      sendBidDMToSeller(auction.sellerId, auction, auction.currentBid, interaction.user.id);
+      sendBidDMToSeller(client, auction.sellerId, auction, auction.currentBid, interaction.user.id);
 
       checkAntiSniper(auction);
       scheduleAutoBid(auction, interaction.user.id);
-      await repostAuction(auction);
+      await repostAuction(client, auction);
     }
 
     /* ===== CUSTOM BID ===== */
@@ -800,14 +814,14 @@ module.exports = async function interactionCreateHandler(client, interaction) {
     );
 
     if (previousHighest && previousHighest !== interaction.user.id) {
-      sendOutbidDM(previousHighest, auction);
+      sendOutbidDM(client, previousHighest, auction);
     }
 
-    sendBidDMToSeller(auction.sellerId, auction, auction.currentBid, interaction.user.id);
+    sendBidDMToSeller(client, auction.sellerId, auction, auction.currentBid, interaction.user.id);
 
     checkAntiSniper(auction);
     scheduleAutoBid(auction, interaction.user.id);
-    await repostAuction(auction);
+    await repostAuction(client, auction);
 
     await interaction.deleteReply();
   }
@@ -840,10 +854,10 @@ module.exports = async function interactionCreateHandler(client, interaction) {
         `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
       );
 
-      sendBidDMToSeller(auction.sellerId, auction, auction.currentBid, interaction.user.id);
+      sendBidDMToSeller(client, auction.sellerId, auction, auction.currentBid, interaction.user.id);
 
       checkAntiSniper(auction);
-      await repostAuction(auction);
+      await repostAuction(client, auction);
     }
 
     return interaction.reply({
