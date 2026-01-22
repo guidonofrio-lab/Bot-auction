@@ -3,7 +3,8 @@ require('dotenv').config();
 const {
   scheduleAutoBid,
   checkAntiSniper,
-  endAuction
+  endAuction,
+  scheduleReminders
 } = require('./src/helpers/auctionCore');
 
 const {
@@ -19,16 +20,16 @@ const {
   sendTenMinDMs,
   sendBidDMToSeller,
   sendEndDM,
-  endGiveaway
+  endGiveaway,
+  sendMessageEmbed,
+  sendTicketEmbed,
+  sendGiveawayEmbed
 } = require('./src/helpers');
 
 const {
-  AUTO_BID_DELAY,
-  SNIPER_EXTENSION,
   CHANNEL_CHECK_INTERVAL,
 
   AUCTION_ROLE_ID,
-  AUTOBID_ROLE_ID,
   STORE_ROLE_ID,
 
   VERIFICATION_CHANNEL_ID,
@@ -81,9 +82,6 @@ const {
   ChannelType
 } = require('discord.js');
 
-const fs = require('fs');
-const SELLS_FILE = './activeSells.json';
-
 /* =========================
    CLIENT
 ========================= */
@@ -110,29 +108,6 @@ client.on('interactionCreate', interaction =>
 
 const TOKEN = process.env.DISCORD_TOKEN;
 const GUILD_ID = process.env.GUILD_ID;
-
-/* =========================
-   LOAD / SAVE SELLS
-========================= */
-function loadActiveSells() {
-  if (fs.existsSync(SELLS_FILE)) {
-    try {
-      const data = fs.readFileSync(SELLS_FILE, 'utf8');
-      const parsed = JSON.parse(data);
-      for (const [id, sell] of Object.entries(parsed)) {
-        activeSells.set(id, sell);
-      }
-      console.log(`Carregadas ${activeSells.size} vendas ativas do JSON.`);
-    } catch (err) {
-      console.error('Erro ao carregar activeSells.json:', err);
-    }
-  }
-}
-
-function saveActiveSells() {
-  const serializable = Object.fromEntries(activeSells);
-  fs.writeFileSync(SELLS_FILE, JSON.stringify(serializable, null, 2));
-}
 
 /* =========================
    COMMANDS
@@ -574,249 +549,6 @@ client.on('messageCreate', async message => {
     return;
   }
 });
-
-/* =========================
-   AUTOBID CORE
-========================= */
-function scheduleAutoBid(auction, lastBidderId) {
-
-  if (auction.autoBidTimeout) return;
-
-  auction.autoBidTimeout = setTimeout(async () => {
-
-    auction.autoBidTimeout = null;
-
-    let bestUser = null;
-    let bestLimit = 0;
-
-    for (const [userId, limit] of auction.autoBids.entries()) {
-      if (userId === lastBidderId) continue;
-      if (limit > auction.currentBid && limit > bestLimit) {
-        bestLimit = limit;
-        bestUser = userId;
-      }
-    }
-
-    if (!bestUser) return;
-
-    const previousHighest = auction.highestBidderId;
-
-    const nextBid = auction.hasBids
-      ? auction.currentBid + auction.minIncrement
-      : auction.initialBid;
-
-    if (nextBid > bestLimit) return;
-
-    auction.currentBid = nextBid;
-    auction.highestBidderId = bestUser;
-    auction.hasBids = true;
-    auction.bidders.add(bestUser);
-
-    const channel = await client.channels.fetch(auction.channelId);
-    await channel.send(
-      `<@${bestUser}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
-    );
-
-    if (previousHighest && previousHighest !== bestUser) {
-      sendOutbidDM(previousHighest, auction);
-    }
-
-    sendBidDMToSeller(auction.sellerId, auction, auction.currentBid, bestUser);
-
-    checkAntiSniper(auction);
-    await repostAuction(auction);
-
-    // 🔁 agenda próximo ciclo para outros autobids
-    scheduleAutoBid(auction, bestUser);
-
-  }, AUTO_BID_DELAY);
-}
-
-function checkAntiSniper(auction) {
-  const timeRemaining = auction.endTime - Date.now();
-  if (timeRemaining <= SNIPER_EXTENSION) {
-    auction.endTime = Date.now() + SNIPER_EXTENSION;
-    clearTimeout(auction.endTimeout);
-    auction.endTimeout = setTimeout(() => endAuction(auction.auctionId), auction.endTime - Date.now());
-
-    // Enviar mensagem no canal
-    client.channels.fetch(auction.channelId).then(channel => {
-      channel.send('Anti-sniper activated! Auction extended by 5 minutes.');
-    }).catch(console.error);
-
-    // Cancelar e reagendar reminders
-    auction.reminderTimeouts.forEach(t => clearTimeout(t));
-    auction.reminderTimeouts = [];
-    if (auction.tenMinDmTimeout) clearTimeout(auction.tenMinDmTimeout);
-    scheduleReminders(auction);
-  }
-}
-
-async function endAuction(auctionId) {
-  const auction = activeAuctions.get(auctionId);
-  if (!auction) return;
-
-  const channel = await client.channels.fetch(auction.channelId);
-  if (auction.hasBids) {
-    const embed = new EmbedBuilder()
-      .setTitle('Auction Ended')
-      .setDescription(`Winner: <@${auction.highestBidderId}> with **${auction.currentBid} ${auction.currency}**.`)
-      .setColor(0x8000FF)
-      .setFooter({ text: `OddMan’s Store` });
-
-    await channel.send({ embeds: [embed] });
-    sendEndDM(auction.highestBidderId, auction, true);
-    sendEndDM(auction.sellerId, auction, false);
-  } else {
-    const embed = new EmbedBuilder()
-      .setTitle('Auction Ended')
-      .setDescription('Auction ended with no bids.')
-      .setColor(0x8000FF)
-      .setFooter({ text: `OddMan’s Store` });
-
-    await channel.send({ embeds: [embed] });
-    sendEndDM(auction.sellerId, auction, false);
-  }
-
-  // Send log to log channel
-  const logChannel = await client.channels.fetch(LOG_CHANNEL_ID);
-  const logEmbed = new EmbedBuilder()
-    .setTitle(`Auction Log: ${auction.item}`)
-    .setDescription(auction.description)
-    .addFields(
-      { name: 'Seller', value: `<@${auction.sellerId}>`, inline: true },
-      { name: 'Duration', value: `${auction.duration} hours`, inline: true },
-      { name: 'Initial Bid', value: `${auction.initialBid} ${auction.currency}`, inline: true },
-      { name: 'Final Bid', value: `${auction.currentBid} ${auction.currency}`, inline: true },
-      { name: 'Winner', value: auction.highestBidderId ? `<@${auction.highestBidderId}>` : 'No bids', inline: true },
-      { name: 'Channel', value: `<#${auction.channelId}>`, inline: true }
-    )
-    .setColor(0x8000FF)
-    .setFooter({ text: `OddMan’s Store` });
-
-  await logChannel.send({ embeds: [logEmbed] });
-
-  // Remove o leilão ativo (mas a mensagem permanece)
-  activeAuctions.delete(auctionId);
-}
-
-async function sendMessageEmbed(draft) {
-  const embed = new EmbedBuilder()
-    .setDescription(draft.text)
-    .setColor(0x8000FF)
-    .setFooter({ text: 'Announcement | OddMan’s Store' });
-
-  await draft.channel.send({
-    files: draft.images || [],
-    embeds: [embed]
-  });
-}
-
-async function sendTicketEmbed(draft) {
-  const embed = new EmbedBuilder()
-    .setDescription(draft.text)
-    .setColor(0x8000FF)
-    .setFooter({ text: 'Ticket System | OddMan’s Store' });
-
-  const buttons = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId('create_ticket')
-      .setLabel('Create Ticket')
-      .setStyle(ButtonStyle.Primary)
-  );
-
-  await draft.channel.send({
-    files: draft.images || [],
-    embeds: [embed],
-    components: [buttons]
-  });
-}
-
-async function sendGiveawayEmbed(draft) {
-  const giveawayId = `#${String(++counters.giveaway).padStart(5, '0')}`;
-
-  const endTime = Date.now() + draft.duration * 60 * 60 * 1000;
-  const endUnix = Math.floor(endTime / 1000);
-
-  const embed = new EmbedBuilder()
-    .setTitle(`Giveaway: ${draft.item}`)
-    .setDescription('To participate, react with 🎁 to this message.\nThe bot will ignore other reactions.')
-    .addFields(
-      { name: 'Created by', value: `<@${draft.creator.id}>`, inline: true },
-      { name: 'Ends at', value: `<t:${endUnix}:F>`, inline: true }
-    )
-    .setColor(0x8000FF)
-    .setFooter({ text: `Giveaway ${giveawayId} | OddMan’s Store` });
-
-  const giveawayMessage = await draft.channel.send({
-    files: draft.images || [],
-    embeds: [embed]
-  });
-
-  await giveawayMessage.react(GIVEAWAY_EMOJI);
-
-  const endTimeout = setTimeout(() => endGiveaway(giveawayId), draft.duration * 60 * 60 * 1000);
-
-  activeGiveaways.set(giveawayId, {
-    giveawayId,
-    messageId: giveawayMessage.id,
-    channelId: giveawayMessage.channel.id,
-    item: draft.item,
-    endTime,
-    endTimeout
-  });
-}
-
-function scheduleReminders(auction) {
-  const durationMs = auction.duration * 60 * 60 * 1000;
-  const reminders = [];
-
-  switch (auction.duration) {
-    case 0.5:
-      reminders.push({ time: 15 * 60 * 1000, text: '15 minutes' }); // 15min
-      reminders.push({ time: 5 * 60 * 1000, text: '5 minutes' }); // 5min
-      break;
-    case 12:
-      reminders.push({ time: durationMs / 2, text: '6 hours' }); // 6h
-      reminders.push({ time: 30 * 60 * 1000, text: '30 minutes' }); // 30min
-      break;
-    case 24:
-      reminders.push({ time: durationMs / 2, text: '12 hours' }); // 12h
-      reminders.push({ time: durationMs / 4, text: '6 hours' }); // 6h
-      reminders.push({ time: 30 * 60 * 1000, text: '30 minutes' }); // 30min
-      break;
-    case 36:
-      reminders.push({ time: 24 * 60 * 60 * 1000, text: '24 hours' }); // 24h
-      reminders.push({ time: 12 * 60 * 60 * 1000, text: '12 hours' }); // 12h
-      reminders.push({ time: 6 * 60 * 60 * 1000, text: '6 hours' }); // 6h
-      reminders.push({ time: 30 * 60 * 1000, text: '30 minutes' }); // 30min
-      break;
-    case 48:
-      reminders.push({ time: 36 * 60 * 60 * 1000, text: '36 hours' }); // 36h
-      reminders.push({ time: 24 * 60 * 60 * 1000, text: '24 hours' }); // 24h
-      reminders.push({ time: 12 * 60 * 60 * 1000, text: '12 hours' }); // 12h
-      reminders.push({ time: 6 * 60 * 60 * 1000, text: '6 hours' }); // 6h
-      reminders.push({ time: 30 * 60 * 1000, text: '30 minutes' }); // 30min
-      break;
-  }
-
-  reminders.forEach(rem => {
-    const timeoutMs = auction.endTime - Date.now() - rem.time;
-    if (timeoutMs > 0) {
-      const t = setTimeout(async () => {
-        const channel = await client.channels.fetch(auction.channelId);
-        await channel.send(`<@&${AUCTION_ROLE_ID}> Auction for **${auction.item}** ending in ${rem.text}!`);
-      }, timeoutMs);
-      auction.reminderTimeouts.push(t);
-    }
-  });
-
-  // Schedule 10min DM to bidders
-  const tenMinMs = auction.endTime - Date.now() - 10 * 60 * 1000;
-  if (tenMinMs > 0) {
-    auction.tenMinDmTimeout = setTimeout(() => sendTenMinDMs(auction), tenMinMs);
-  }
-}
 
 /* =========================
    CHANNEL CHECKER
