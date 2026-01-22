@@ -21,6 +21,11 @@ const {
 
 const fs = require('fs');
 const SELLS_FILE = './activeSells.json';
+const { interactionCreateHandler } = require('./src/interactions');
+
+client.on('interactionCreate', interaction =>
+  interactionCreateHandler(client, interaction)
+);
 
 /* =========================
    CONFIG
