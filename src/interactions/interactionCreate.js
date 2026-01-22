@@ -5,6 +5,11 @@ const {
   ActionRowBuilder
 } = require('discord.js');
 
+const {
+  auctionDrafts,
+  activeAuctions
+} = require('../utils/state');
+
 module.exports = async function interactionCreateHandler(client, interaction) {
   /* ========= /auction ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
