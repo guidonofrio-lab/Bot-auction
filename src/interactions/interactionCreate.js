@@ -59,6 +59,10 @@ const {
 
 module.exports = async function interactionCreateHandler(client, interaction) {
 
+  const member = interaction.guild
+    ? await interaction.guild.members.fetch(interaction.user.id)
+    : null;
+
   /* ========= /auction ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
 
@@ -105,7 +109,7 @@ module.exports = async function interactionCreateHandler(client, interaction) {
   /* ========= /cancel_auction ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'cancel_auction') {
 
-    if (!interaction.member.roles.cache.has(MOD_ROLE_ID) && !interaction.member.roles.cache.has(ADMIN_ROLE_ID)) {
+    if (!member.roles.cache.has(MOD_ROLE_ID) && !member.roles.cache.has(ADMIN_ROLE_ID)) {
       return interaction.reply({ content: '❌ You must be a moderator or admin to use this command.', ephemeral: true });
     }
 
@@ -145,7 +149,7 @@ if (!channel) {
   /* ========= /message ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'message') {
 
-    if (!interaction.member.roles.cache.has(MOD_ROLE_ID) && !interaction.member.roles.cache.has(ADMIN_ROLE_ID)) {
+    if (!member.roles.cache.has(MOD_ROLE_ID) && !member.roles.cache.has(ADMIN_ROLE_ID)) {
       return interaction.reply({ content: '❌ You must be a moderator or admin to use this command.', ephemeral: true });
     }
 
@@ -169,7 +173,7 @@ if (!channel) {
   /* ========= /ticket ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'ticket') {
 
-    if (!interaction.member.roles.cache.has(MOD_ROLE_ID) && !interaction.member.roles.cache.has(ADMIN_ROLE_ID)) {
+    if (!member.roles.cache.has(MOD_ROLE_ID) && !member.roles.cache.has(ADMIN_ROLE_ID)) {
       return interaction.reply({ content: '❌ You must be a moderator or admin to use this command.', ephemeral: true });
     }
 
@@ -193,7 +197,7 @@ if (!channel) {
   /* ========= /sell ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'sell') {
 
-    if (!interaction.member.roles.cache.has(ADMIN_ROLE_ID)) {
+    if (!member.roles.cache.has(ADMIN_ROLE_ID)) {
       return interaction.reply({ content: '❌ This command is exclusive for admins.', ephemeral: true });
     }
 
@@ -229,7 +233,7 @@ if (!channel) {
   /* ========= /sellitem ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'sellitem') {
 
-    if (!interaction.member.roles.cache.has(ADMIN_ROLE_ID)) {
+    if (!member.roles.cache.has(ADMIN_ROLE_ID)) {
       return interaction.reply({ content: '❌ This command is exclusive for admins.', ephemeral: true });
     }
 
@@ -345,7 +349,7 @@ if (!channel) {
   /* ========= /giveaway ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'giveaway') {
 
-    if (!interaction.member.roles.cache.has(MOD_ROLE_ID) && !interaction.member.roles.cache.has(ADMIN_ROLE_ID)) {
+    if (!member.roles.cache.has(MOD_ROLE_ID) && !member.roles.cache.has(ADMIN_ROLE_ID)) {
       return interaction.reply({ content: '❌ You must be a moderator or admin to use this command.', ephemeral: true });
     }
 
@@ -380,7 +384,7 @@ if (!channel) {
   /* ========= /clear ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'clear') {
 
-    if (!interaction.member.roles.cache.has(MOD_ROLE_ID) && !interaction.member.roles.cache.has(ADMIN_ROLE_ID)) {
+    if (!member.roles.cache.has(MOD_ROLE_ID) && !member.roles.cache.has(ADMIN_ROLE_ID)) {
       return interaction.reply({ content: '❌ You must be a moderator or admin to use this command.', ephemeral: true });
     }
 
@@ -403,7 +407,7 @@ if (!channel) {
   /* ========= /selldelete ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'selldelete') {
 
-    if (!interaction.member.roles.cache.has(ADMIN_ROLE_ID)) {
+    if (!member.roles.cache.has(ADMIN_ROLE_ID)) {
       return interaction.reply({ content: '❌ This command is exclusive for admins.', ephemeral: true });
     }
 
