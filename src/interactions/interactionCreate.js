@@ -127,6 +127,7 @@ module.exports = async function interactionCreateHandler(client, interaction) {
     // Deletar a mensagem do leilão
     const channel = await client.channels.fetch(auction.channelId).catch(() => null);
 if (!channel) {
+  auction.isUpdating = false;
   activeAuctions.delete(auctionId);
   return interaction.reply({ content: `✅ Auction ${auctionId} canceled.`, ephemeral: true });
 }
