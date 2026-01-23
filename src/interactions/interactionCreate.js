@@ -63,8 +63,13 @@ module.exports = async function interactionCreateHandler(client, interaction) {
   /* ========= /auction ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
 
-    if (!interaction.member.roles.cache.has(AUCTION_ROLE_ID)) {
-      return interaction.reply({ content: '❌ You must have the Auction Member role.', ephemeral: true });
+    const member = await interaction.guild.members.fetch(interaction.user.id);
+
+    if (!member.roles.cache.has(AUCTION_ROLE_ID)) {
+      return interaction.reply({
+        content: '❌ You must have the Auction Member role.',
+        ephemeral: true
+      });
     }
 
     // Verificar se já existe um leilão ativo no canal
@@ -683,13 +688,13 @@ if (!channel) {
       ]
     });
 
-    await ticketChannel.permissionOverwrites.edit(MOD_ROLE_ID, {
+    await orderChannel.permissionOverwrites.edit(MOD_ROLE_ID, {
       ViewChannel: true,
       SendMessages: true,
       ReadMessageHistory: true
     });
 
-    await ticketChannel.permissionOverwrites.edit(ADMIN_ROLE_ID, {
+    await orderChannel.permissionOverwrites.edit(ADMIN_ROLE_ID, {
       ViewChannel: true,
       SendMessages: true,
       ReadMessageHistory: true
