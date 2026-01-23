@@ -698,14 +698,9 @@ if (!channel) {
       if (existingOrder) {
 
         await existingOrder.send({
-          content: `<@${user.id}>, do you want a egg/embryo or adult pair? 
-    What is the payment method? 
-    Item: **${sell.item}**, 
-    Description: **${sell.description}**, 
-    Price Egg/Embryo pair: **${sell.priceEggEmbryoPair} ${sell.currencyEggEmbryo}**.
-    Price Adult pair: **${sell.priceAdultPair} ${sell.currencyAdult}**. 
-    <@&${STORE_ROLE_ID}>`
-        });
+      content: `<@${user.id}> <@&${STORE_ROLE_ID}>`,
+      embeds: [buildOrderAddItemEmbed(user, sell)]
+    });
 
         return interaction.editReply({
           content: `✅ Order updated: ${existingOrder}`,
@@ -766,15 +761,10 @@ if (!channel) {
       );
 
       await orderChannel.send({
-        content: `<@${user.id}>, do you want a egg/embryo or adult pair? 
-    What is the payment method? 
-    Item: **${sell.item}**, 
-    Description: **${sell.description}**, 
-    Price Egg/Embryo pair: **${sell.priceEggEmbryoPair} ${sell.currencyEggEmbryo}**.
-    Price Adult pair: **${sell.priceAdultPair} ${sell.currencyAdult}**. 
-    <@&${STORE_ROLE_ID}>`,
-        components: [closeButton]
-      });
+      content: `<@${user.id}> <@&${STORE_ROLE_ID}>`,
+      embeds: [buildOrderOpenEmbed(user, sell)],
+      components: [closeButton]
+    });
 
       return interaction.editReply({
         content: `✅ Order created: ${orderChannel}`,
