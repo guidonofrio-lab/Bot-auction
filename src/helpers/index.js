@@ -1,6 +1,5 @@
 module.exports = {
   ...require('./auctionHelpers'),
   ...require('./dmHelpers'),
-  ...require('./giveawayHelpers'),
-  ...require('./repostAuction')
+  ...require('./giveawayHelpers')
 };
