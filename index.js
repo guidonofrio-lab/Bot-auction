@@ -544,7 +544,9 @@ client.on('messageCreate', async message => {
     await message.delete().catch(() => null);
     await giveawayDraft.interaction.deleteReply().catch(() => null);
 
-    await sendGiveawayEmbed({ ...giveawayDraft, images: files });
+    giveawayDraft.images = files;
+
+    await sendGiveawayEmbed(client, giveawayDraft);
 
     giveawayDrafts.delete(message.author.id);
     return;
