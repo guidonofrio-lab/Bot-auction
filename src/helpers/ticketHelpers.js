@@ -6,25 +6,24 @@ async function sendTicketEmbed(client, draft) {
     .setTitle('🎫 Support Ticket')
     .setDescription(
       `👋 Hello!\n\n` +
-      `This channel has been created so you can talk directly with our staff.\n\n` +
+      `This channel has been created so you can communicate directly with our staff.\n\n` +
       `Please clearly describe your issue or request, and provide any relevant details so we can assist you as quickly as possible.\n\n` +
-      `Our moderators and administrators have been notified and will respond shortly.\n\n` +
-      `<@&${MOD_ROLE_ID}> <@&${ADMIN_ROLE_ID}>`
+      `Our moderation team will review your ticket shortly.`
     )
     .setColor(0x8000ff)
     .setFooter({ text: 'Ticket System | OddMan’s Store' });
 
-  const buttons = new ActionRowBuilder().addComponents(
+  const closeButton = new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId('create_ticket')
-      .setLabel('Create Ticket')
-      .setStyle(ButtonStyle.Primary)
+      .setCustomId('close_ticket')
+      .setLabel('Close Ticket')
+      .setStyle(ButtonStyle.Danger)
   );
 
   await draft.channel.send({
-    files: draft.images || [],
+    content: `<@&${MOD_ROLE_ID}> <@&${ADMIN_ROLE_ID}>`,
     embeds: [embed],
-    components: [buttons]
+    components: [closeButton]
   });
 }
 
