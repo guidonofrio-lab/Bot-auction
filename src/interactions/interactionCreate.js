@@ -384,6 +384,14 @@ if (!channel) {
   /* ========= /clear ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'clear') {
 
+    console.log('USER:', interaction.user.id);
+    console.log(
+      'ROLES:',
+      member.roles.cache.map(r => `${r.name} (${r.id})`)
+    );
+    console.log('MOD_ROLE_ID:', MOD_ROLE_ID);
+    console.log('ADMIN_ROLE_ID:', ADMIN_ROLE_ID);
+
     if (!member.roles.cache.has(MOD_ROLE_ID) && !member.roles.cache.has(ADMIN_ROLE_ID)) {
       return interaction.reply({ content: '❌ You must be a moderator or admin to use this command.', ephemeral: true });
     }
