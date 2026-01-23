@@ -438,7 +438,6 @@ client.on('messageCreate', async message => {
     }
 
     await message.delete().catch(() => null);
-    await messageDraft.interaction.deleteReply().catch(() => null);
 
     await sendMessageEmbed(client, { ...messageDraft, images: files });
 
@@ -460,7 +459,6 @@ client.on('messageCreate', async message => {
     }
 
     await message.delete().catch(() => null);
-    await ticketDraft.interaction.deleteReply().catch(() => null);
 
     await sendTicketEmbed({ ...ticketDraft, images: files });
 
@@ -480,7 +478,6 @@ client.on('messageCreate', async message => {
     }
 
     await message.delete().catch(() => null);
-    await sellDraft.interaction.deleteReply().catch(() => null);
 
     const sellId = `#${String(++counters.sell).padStart(5, '0')}`;
 
@@ -553,7 +550,6 @@ client.on('messageCreate', async message => {
     }
 
     await message.delete().catch(() => null);
-    await giveawayDraft.interaction.deleteReply().catch(() => null);
 
     giveawayDraft.images = files;
 
