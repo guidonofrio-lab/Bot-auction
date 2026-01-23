@@ -133,6 +133,7 @@ if (!channel) {
     if (auctionMessage) await auctionMessage.delete().catch(() => null);
 
     // Remover do mapa de ativos
+    auction.isUpdating = false;
     activeAuctions.delete(auctionId);
 
     // Notificar o canal
