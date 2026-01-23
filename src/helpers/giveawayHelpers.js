@@ -16,7 +16,7 @@ async function sendGiveawayEmbed(client, draft) {
     .addFields({ name: 'Hosted by', value: `<@${creator.id}>` })
     .setColor(0x8000ff);
 
-  await channel.send({
+  const message = await channel.send({
     embeds: [embed],
     files: images
   });
