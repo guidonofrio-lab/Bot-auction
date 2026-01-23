@@ -8,8 +8,6 @@ const { saveActiveSells } = require('../helpers/sellStorage');
 const { repostAuction } = require('../helpers/repostAuction');
 
 const {
-  buildAuctionEmbed,
-  buildAuctionButtons,
   sendOutbidDM,
   sendTenMinDMs,
   sendBidDMToSeller,
