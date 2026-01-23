@@ -43,7 +43,7 @@ function buildItemBlock(sell) {
   return (
     `**Item:** ${sell.item}\n` +
     `**Description:** ${sell.description}\n\n` +
-    `**Price (Ingame):** ${sell.priceIg} ${sell.currencyIg}\n` +
+    `**Price (InGame):** ${sell.priceIg} ${sell.currencyIg}\n` +
     `**Price (RMT):** ${sell.priceRmt} ${sell.currencyRmt}`
   );
 }
