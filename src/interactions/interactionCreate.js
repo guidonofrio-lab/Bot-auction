@@ -653,9 +653,9 @@ if (!channel) {
         .setStyle(ButtonStyle.Danger)
     );
 
-    await ticketChannel.send({
-      content: `<@${user.id}>, please describe what you need here and the staff will assist you shortly. <@&${MOD_ROLE_ID}> <@&${ADMIN_ROLE_ID}>`,
-      components: [closeButton]
+    await sendTicketEmbed(client, {
+      channel: ticketChannel,
+      images: []
     });
 
     return interaction.editReply({ content: `✅ Ticket created: ${ticketChannel}`, ephemeral: true });
