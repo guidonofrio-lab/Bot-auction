@@ -8,7 +8,7 @@ async function sendMessageEmbed(client, draft) {
   const embed = new EmbedBuilder()
     .setDescription(text)
     .setColor(0x8000ff)
-    .setFooter({ text: 'OddMan’s Store' });
+    .setFooter({ text: 'Announcement | OddMan’s Store' });
 
   await channel.send({
     embeds: [embed],
