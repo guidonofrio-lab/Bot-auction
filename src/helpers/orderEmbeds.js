@@ -4,11 +4,11 @@ function buildOrderOpenEmbed(user, sell) {
   return new EmbedBuilder()
     .setTitle('🛒 New Order Created')
     .setDescription(
-      `Do you want an **egg/embryo** or **adult pair**?\n` +
-      `What is the **payment method**?\n\n` +
-      `**Item:** ${sell.item}\n` +
-      `**Description:** ${sell.description}\n\n` +
-      formatPrices(sell)
+      `👋 <@${user.id}>, use this channel to communicate with the store regarding your order(s).\n\n` +
+      `To help us process your order faster, please reply to the items added to your cart with the following information:\n` +
+      `• Do you want an **egg/embryo** or an **adult pair**?\n` +
+      `• What is the **payment method**?\n\n` +
+      buildItemBlock(sell)
     )
     .setColor(0x8000ff)
     .setFooter({ text: 'Order System | OddMan’s Store' });
@@ -18,27 +18,33 @@ function buildOrderAddItemEmbed(user, sell) {
   return new EmbedBuilder()
     .setTitle('➕ Item Added to Existing Order')
     .setDescription(
-      `**Item:** ${sell.item}\n` +
-      `**Description:** ${sell.description}\n\n` +
-      formatPrices(sell)
+      `👤 Added by <@${user.id}>\n\n` +
+      buildItemBlock(sell)
     )
     .setColor(0x8000ff)
     .setFooter({ text: 'Order Update | OddMan’s Store' });
 }
 
-function formatPrices(sell) {
+/* =========================
+   ITEM FORMATTER
+========================= */
+function buildItemBlock(sell) {
   // /sell
-  if (sell.priceEggEmbryoPair) {
+  if (sell.priceEggEmbryoPair !== undefined) {
     return (
-      `**Price Egg/Embryo pair:** ${sell.priceEggEmbryoPair} ${sell.currencyEggEmbryo}\n` +
-      `**Price Adult pair:** ${sell.priceAdultPair} ${sell.currencyAdult}`
+      `**Item:** ${sell.item}\n` +
+      `**Description:** ${sell.description}\n\n` +
+      `**Price (Egg/Embryo Pair):** ${sell.priceEggEmbryoPair} ${sell.currencyEggEmbryo}\n` +
+      `**Price (Adult Pair):** ${sell.priceAdultPair} ${sell.currencyAdult}`
     );
   }
 
   // /sellitem
   return (
-    `**Price Ingame:** ${sell.priceIg} ${sell.currencyIg}\n` +
-    `**Price RMT:** ${sell.priceRmt} ${sell.currencyRmt}`
+    `**Item:** ${sell.item}\n` +
+    `**Description:** ${sell.description}\n\n` +
+    `**Price (Ingame):** ${sell.priceIg} ${sell.currencyIg}\n` +
+    `**Price (RMT):** ${sell.priceRmt} ${sell.currencyRmt}`
   );
 }
 
