@@ -372,7 +372,6 @@ client.on('messageCreate', async message => {
     }
 
     await message.delete().catch(() => null);
-    await auctionDraft.interaction.deleteReply().catch(() => null);
 
     const auctionId = `#${String(++counters.auction).padStart(5, '0')}`;
 
@@ -441,7 +440,7 @@ client.on('messageCreate', async message => {
     await message.delete().catch(() => null);
     await messageDraft.interaction.deleteReply().catch(() => null);
 
-    await sendMessageEmbed({ ...messageDraft, images: files });
+    await sendMessageEmbed(client, { ...messageDraft, images: files });
 
     messageDrafts.delete(message.author.id);
     return;
