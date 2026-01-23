@@ -20,7 +20,7 @@ async function sendGiveawayEmbed(client, draft) {
     embeds: [embed],
     files: images
   });
-}
+
   await message.react(GIVEAWAY_EMOJI);
 
   return message;
