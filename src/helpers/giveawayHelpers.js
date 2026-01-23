@@ -5,23 +5,20 @@ const { GIVEAWAY_EMOJI } = require('../config/constants');
    CREATE GIVEAWAY
 ========================= */
 async function sendGiveawayEmbed(client, draft) {
-  const {
-    creator,
-    channel,
-    item,
-    duration,
-    images
-  } = draft;
+  if (!draft) return;
+
+  const { creator, channel, item, duration } = draft;
+  const images = Array.isArray(draft.images) ? draft.images : [];
 
   const embed = new EmbedBuilder()
-    .setTitle('🎁 GIVEAWAY')
-    .setDescription(`**Item:** ${item}\n\nReact with ${GIVEAWAY_EMOJI} to participate!`)
-    .setColor(0x8000FF)
-    .setFooter({ text: `Ends in ${duration} hour(s)` });
+    .setTitle('🎁 New Giveaway')
+    .setDescription(`**${item}**`)
+    .addFields({ name: 'Hosted by', value: `<@${creator.id}>` })
+    .setColor(0x8000ff);
 
-  const message = await channel.send({
+  await channel.send({
     embeds: [embed],
-    files: images || []
+    files: images
   });
 
   await message.react(GIVEAWAY_EMOJI);
