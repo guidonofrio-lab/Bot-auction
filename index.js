@@ -460,7 +460,7 @@ client.on('messageCreate', async message => {
 
     await message.delete().catch(() => null);
 
-    await sendTicketEmbed({ ...ticketDraft, images: files });
+    await sendTicketEmbed(client, { ...ticketDraft, images: files });
 
     ticketDrafts.delete(message.author.id);
     return;
