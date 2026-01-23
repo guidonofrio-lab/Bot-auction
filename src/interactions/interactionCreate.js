@@ -698,7 +698,7 @@ if (!channel) {
       if (existingOrder) {
 
         await existingOrder.send({
-      content: `<@${user.id}> <@&${STORE_ROLE_ID}>`,
+      content: `<@&${STORE_ROLE_ID}>`,
       embeds: [buildOrderAddItemEmbed(user, sell)]
     });
 
@@ -761,7 +761,7 @@ if (!channel) {
       );
 
       await orderChannel.send({
-      content: `<@${user.id}> <@&${STORE_ROLE_ID}>`,
+      content: `<@&${STORE_ROLE_ID}>`,
       embeds: [buildOrderOpenEmbed(user, sell)],
       components: [closeButton]
     });
