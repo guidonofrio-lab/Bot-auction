@@ -3,6 +3,11 @@ const {
   checkAntiSniper
 } = require('../helpers/auctionCore');
 
+const {
+  buildOrderOpenEmbed,
+  buildOrderAddItemEmbed
+} = require('../helpers/orderEmbeds');
+
 const { saveActiveSells } = require('../helpers/sellStorage');
 
 const { repostAuction } = require('../helpers/repostAuction');
