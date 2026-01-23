@@ -710,7 +710,7 @@ if (!channel) {
 
       // 🆕 Criar order nova (texto original, sem alteração)
       const orderChannel = await guild.channels.create({
-        name: `order-${String(++orderCounter).padStart(4, '0')}-${user.username}`,
+        name: `order-${String(++counters.order).padStart(4, '0')}-${user.username}`,
         type: ChannelType.GuildText,
         parent: TICKET_CATEGORY_ID,
         permissionOverwrites: [
