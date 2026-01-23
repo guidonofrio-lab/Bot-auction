@@ -10,9 +10,9 @@ const CHANNEL_CHECK_INTERVAL = 30 * 60 * 1000; // 30 minutos
 ========================= */
 const AUCTION_ROLE_ID = '1461781456320725156';
 const AUTOBID_ROLE_ID = '1461781794385952941';
-const STORE_ROLE_ID = '1462649101496614975';
-const MOD_ROLE_ID = '1461831919649161307';
-const ADMIN_ROLE_ID = '1461832208603025552';
+const STORE_ROLE_ID   = '1462649101496614975';
+const MOD_ROLE_ID     = '1461831919649161307';
+const ADMIN_ROLE_ID   = '1461832208603025552';
 
 /* =========================
    VERIFICATION
@@ -61,6 +61,9 @@ const GIVEAWAY_CHANNEL_ID = '1462748402939858964';
 ========================= */
 const GIVEAWAY_EMOJI = '🎁';
 
+/* =========================
+   EXPORTS (⚠️ AQUI ESTAVA O ERRO)
+========================= */
 module.exports = {
   AUTO_BID_DELAY,
   SNIPER_EXTENSION,
@@ -69,6 +72,8 @@ module.exports = {
   AUCTION_ROLE_ID,
   AUTOBID_ROLE_ID,
   STORE_ROLE_ID,
+  MOD_ROLE_ID,
+  ADMIN_ROLE_ID,
 
   VERIFICATION_CHANNEL_ID,
   VERIFICATION_MESSAGE_ID,
