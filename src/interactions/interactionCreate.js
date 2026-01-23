@@ -667,76 +667,115 @@ if (!channel) {
   }
 
   /* ========= SELL BUTTON ========= */
-  if (interaction.isButton() && interaction.customId.startsWith('buy_item:')) {
+    if (interaction.isButton() && interaction.customId.startsWith('buy_item:')) {
 
-    const sellId = interaction.customId.split(':')[1];
-    const sell = activeSells.get(sellId);
+      const sellId = interaction.customId.split(':')[1];
+      const sell = activeSells.get(sellId);
 
-    if (!sell) {
-      return interaction.reply({ content: '❌ Sale inactive.', ephemeral: true });
+      if (!sell) {
+        return interaction.reply({ content: '❌ Sale inactive.', ephemeral: true });
+      }
+
+      await interaction.deferReply({ ephemeral: true });
+
+      const guild = interaction.guild;
+      const user = interaction.user;
+
+      // 🔎 Procurar order existente do mesmo comprador
+      const existingOrder = guild.channels.cache.find(channel =>
+        channel.type === ChannelType.GuildText &&
+        channel.parentId === TICKET_CATEGORY_ID &&
+        channel.permissionOverwrites.cache.has(user.id) &&
+        channel.name.startsWith('order-')
+      );
+
+      // ✅ Se existir order, apenas REENVIA O MESMO TEXTO ORIGINAL
+      if (existingOrder) {
+
+        await existingOrder.send({
+          content: `<@${user.id}>, do you want a egg/embryo or adult pair? 
+    What is the payment method? 
+    Item: **${sell.item}**, 
+    Description: **${sell.description}**, 
+    Price Egg/Embryo pair: **${sell.priceEggEmbryoPair} ${sell.currencyEggEmbryo}**.
+    Price Adult pair: **${sell.priceAdultPair} ${sell.currencyAdult}**. 
+    <@&${STORE_ROLE_ID}>`
+        });
+
+        return interaction.editReply({
+          content: `✅ Order updated: ${existingOrder}`,
+          ephemeral: true
+        });
+      }
+
+      // 🆕 Criar order nova (texto original, sem alteração)
+      const orderChannel = await guild.channels.create({
+        name: `order-${String(++orderCounter).padStart(4, '0')}-${user.username}`,
+        type: ChannelType.GuildText,
+        parent: TICKET_CATEGORY_ID,
+        permissionOverwrites: [
+          {
+            id: guild.roles.everyone.id,
+            deny: [PermissionFlagsBits.ViewChannel]
+          },
+          {
+            id: user.id,
+            allow: [
+              PermissionFlagsBits.ViewChannel,
+              PermissionFlagsBits.SendMessages,
+              PermissionFlagsBits.ReadMessageHistory
+            ]
+          },
+          {
+            id: MOD_ROLE_ID,
+            allow: [
+              PermissionFlagsBits.ViewChannel,
+              PermissionFlagsBits.SendMessages,
+              PermissionFlagsBits.ReadMessageHistory
+            ]
+          },
+          {
+            id: ADMIN_ROLE_ID,
+            allow: [
+              PermissionFlagsBits.ViewChannel,
+              PermissionFlagsBits.SendMessages,
+              PermissionFlagsBits.ReadMessageHistory
+            ]
+          },
+          {
+            id: client.user.id,
+            allow: [
+              PermissionFlagsBits.ViewChannel,
+              PermissionFlagsBits.SendMessages,
+              PermissionFlagsBits.ReadMessageHistory
+            ]
+          }
+        ]
+      });
+
+      const closeButton = new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId('close_order')
+          .setLabel('Close Order')
+          .setStyle(ButtonStyle.Danger)
+      );
+
+      await orderChannel.send({
+        content: `<@${user.id}>, do you want a egg/embryo or adult pair? 
+    What is the payment method? 
+    Item: **${sell.item}**, 
+    Description: **${sell.description}**, 
+    Price Egg/Embryo pair: **${sell.priceEggEmbryoPair} ${sell.currencyEggEmbryo}**.
+    Price Adult pair: **${sell.priceAdultPair} ${sell.currencyAdult}**. 
+    <@&${STORE_ROLE_ID}>`,
+        components: [closeButton]
+      });
+
+      return interaction.editReply({
+        content: `✅ Order created: ${orderChannel}`,
+        ephemeral: true
+      });
     }
-
-    await interaction.deferReply({ ephemeral: true });
-
-    const guild = interaction.guild;
-    const user = interaction.user;
-
-    const orderChannel = await guild.channels.create({
-      name: `order-${String(++counters.order).padStart(4, '0')}-${user.username}`,
-      type: ChannelType.GuildText,
-      parent: TICKET_CATEGORY_ID,
-      permissionOverwrites: [
-        {
-          id: guild.roles.everyone.id,
-          deny: [PermissionFlagsBits.ViewChannel]
-        },
-        {
-          id: user.id,
-          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
-        },
-        {
-          id: client.user.id,
-          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
-        }
-      ]
-    });
-
-    await orderChannel.permissionOverwrites.edit(MOD_ROLE_ID, {
-      ViewChannel: true,
-      SendMessages: true,
-      ReadMessageHistory: true
-    });
-
-    await orderChannel.permissionOverwrites.edit(ADMIN_ROLE_ID, {
-      ViewChannel: true,
-      SendMessages: true,
-      ReadMessageHistory: true
-    });
-    
-    const closeButton = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId('close_order')
-        .setLabel('Close Order')
-        .setStyle(ButtonStyle.Danger)
-    );
-
-    await orderChannel.send({
-      content: `<@${user.id}>, do you want a egg/embryo or adult pair? \nWhat is the payment method? \nItem: **${sell.item}**, \nDescription: **${sell.description}**, \nPrice Egg/Embryo pair: **${sell.priceEggEmbryoPair} ${sell.currencyEggEmbryo}**.\nPrice Adult pair: **${sell.priceAdultPair} ${sell.currencyAdult}**. \n<@&${STORE_ROLE_ID}>`,
-      components: [closeButton]
-    });
-
-    return interaction.editReply({ content: `✅ Order created: ${orderChannel}`, ephemeral: true });
-  }
-
-  if (interaction.isButton() && interaction.customId === 'close_order') {
-    await interaction.deferReply({ ephemeral: true });
-
-    const channel = interaction.channel;
-
-    await interaction.editReply({ content: '✅ Closing order...', ephemeral: true });
-
-    await channel.delete().catch(console.error);
-  }
 
   /* ========= BID BUTTONS ========= */
   if (interaction.isButton() && interaction.customId.includes(':')) {
