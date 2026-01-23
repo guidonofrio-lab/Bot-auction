@@ -448,10 +448,10 @@ if (!channel) {
       .setPlaceholder('Select duration')
       .addOptions(
         { label: '30 Minutes (mod/admin only)', value: '0.5' },
-        { label: '12 Hours', value: '12' },
+        { label: '12 Hours (Only BPs)', value: '12' },
         { label: '24 Hours', value: '24' },
-        { label: '36 Hours', value: '36' },
-        { label: '48 Hours', value: '48' }
+        { label: '36 Hours (Only RMT)', value: '36' },
+        { label: '48 Hours (Only Bases)', value: '48' }
       );
 
     return interaction.reply({
@@ -551,8 +551,16 @@ if (!channel) {
     const durationHours = Number(interaction.values[0]);
 
     if (durationHours === 0.5) {
-      if (!interaction.member.roles.cache.has(MOD_ROLE_ID) && !interaction.member.roles.cache.has(ADMIN_ROLE_ID)) {
-        return interaction.reply({ content: '❌ 30 minutes auctions are exclusive for mods and admins.', ephemeral: true });
+      const member = await interaction.guild.members.fetch(interaction.user.id);
+
+      const isMod = member.roles.cache.has(MOD_ROLE_ID);
+      const isAdmin = member.roles.cache.has(ADMIN_ROLE_ID);
+
+      if (!isMod && !isAdmin) {
+        return interaction.reply({
+          content: '❌ 30 minutes auctions are exclusive for mods and admins.',
+          ephemeral: true
+        });
       }
     } else if (![12, 24, 36, 48].includes(durationHours)) {
       return interaction.reply({ content: '❌ Invalid duration.', ephemeral: true });
@@ -597,18 +605,22 @@ if (!channel) {
           allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
         },
         {
-          id: MOD_ROLE_ID,
-          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
-        },
-        {
-          id: ADMIN_ROLE_ID,
-          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
-        },
-        {
           id: client.user.id,
           allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
         }
       ]
+    });
+
+    await ticketChannel.permissionOverwrites.edit(MOD_ROLE_ID, {
+      ViewChannel: true,
+      SendMessages: true,
+      ReadMessageHistory: true
+    });
+
+    await ticketChannel.permissionOverwrites.edit(ADMIN_ROLE_ID, {
+      ViewChannel: true,
+      SendMessages: true,
+      ReadMessageHistory: true
     });
 
     const closeButton = new ActionRowBuilder().addComponents(
@@ -665,20 +677,24 @@ if (!channel) {
           allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
         },
         {
-          id: MOD_ROLE_ID,
-          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
-        },
-        {
-          id: ADMIN_ROLE_ID,
-          allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
-        },
-        {
           id: client.user.id,
           allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory]
         }
       ]
     });
 
+    await ticketChannel.permissionOverwrites.edit(MOD_ROLE_ID, {
+      ViewChannel: true,
+      SendMessages: true,
+      ReadMessageHistory: true
+    });
+
+    await ticketChannel.permissionOverwrites.edit(ADMIN_ROLE_ID, {
+      ViewChannel: true,
+      SendMessages: true,
+      ReadMessageHistory: true
+    });
+    
     const closeButton = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId('close_order')
