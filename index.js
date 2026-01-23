@@ -513,12 +513,24 @@ client.on('messageCreate', async message => {
       messageId: sellMessage.id,
       channelId: sellMessage.channel.id,
       sellerId: sellDraft.seller.id,
+
       item: sellDraft.item,
       description: sellDraft.description,
+
+  // /sell
       priceEggEmbryoPair: sellDraft.priceEggEmbryoPair,
       currencyEggEmbryo: sellDraft.currencyEggEmbryo,
       priceAdultPair: sellDraft.priceAdultPair,
       currencyAdult: sellDraft.currencyAdult,
+
+  // /sellitem
+      priceIg: sellDraft.priceIg,
+      currencyIg: sellDraft.currencyIg,
+      priceRmt: sellDraft.priceRmt,
+      currencyRmt: sellDraft.currencyRmt,
+
+      isSellItem: sellDraft.isSellItem || false,
+
       images: files
     });
 
