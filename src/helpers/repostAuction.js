@@ -1,32 +1,29 @@
-const {
-  buildAuctionEmbed,
-  buildAuctionButtons
-} = require('./index');
+const { buildAuctionEmbed, buildAuctionButtons } = require('./auctionHelpers');
 
-/**
- * Reposta (edita) a mensagem original do leilão
- * Mantém 100% do comportamento do index monolítico
- */
-async function repostAuction(client, auction) {
+module.exports.repostAuction = async function repostAuction(client, auction) {
   try {
+    if (auction.isUpdating) return;
+    auction.isUpdating = true;
+
     const channel = await client.channels.fetch(auction.channelId).catch(() => null);
     if (!channel) return;
 
-    const message = await channel.messages.fetch(auction.messageId).catch(() => null);
-    if (!message) return;
+    const oldMessage = await channel.messages.fetch(auction.messageId).catch(() => null);
+    if (oldMessage) await oldMessage.delete().catch(() => null);
 
     const embed = buildAuctionEmbed(auction);
     const buttons = buildAuctionButtons(auction.auctionId);
 
-    await message.edit({
+    const newMessage = await channel.send({
+      content: `Auction for **${auction.item}**`,
       embeds: [embed],
       components: [buttons]
     });
+
+    auction.messageId = newMessage.id;
   } catch (err) {
     console.error('repostAuction error:', err);
+  } finally {
+    auction.isUpdating = false;
   }
-}
-
-module.exports = {
-  repostAuction
 };
