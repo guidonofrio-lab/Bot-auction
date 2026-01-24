@@ -1,75 +1,99 @@
 const db = require('./db');
 
-// Tabelas principais do bot
+/* =========================
+   DATABASE SCHEMA
+========================= */
+
 db.exec(`
+/* =========================
+   SELLS
+========================= */
 CREATE TABLE IF NOT EXISTS sells (
-  sell_id TEXT PRIMARY KEY,
-  channel_id TEXT,
-  message_id TEXT,
-  seller_id TEXT,
+  sellId TEXT PRIMARY KEY,
+  channelId TEXT,
+  messageId TEXT,
+  sellerId TEXT,
 
   item TEXT,
   description TEXT,
 
-  price_egg_embryo_pair REAL,
-  currency_egg_embryo TEXT,
-  price_adult_pair REAL,
-  currency_adult TEXT,
+  priceEggEmbryoPair REAL,
+  currencyEggEmbryo TEXT,
+  priceAdultPair REAL,
+  currencyAdult TEXT,
 
-  price_ig TEXT,
-  currency_ig TEXT,
-  price_rmt REAL,
-  currency_rmt TEXT,
+  priceIg TEXT,
+  currencyIg TEXT,
+  priceRmt REAL,
+  currencyRmt TEXT,
 
-  is_sell_item INTEGER,
-  data TEXT
+  isSellItem INTEGER DEFAULT 0,
+  images TEXT
 );
 
+/* =========================
+   ORDERS
+========================= */
 CREATE TABLE IF NOT EXISTS orders (
-  order_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id TEXT,
-  channel_id TEXT,
-  created_at INTEGER
+  orderId INTEGER PRIMARY KEY AUTOINCREMENT,
+  userId TEXT,
+  channelId TEXT,
+  createdAt INTEGER
 );
 
+/* =========================
+   REVIEWS
+========================= */
 CREATE TABLE IF NOT EXISTS reviews (
-  review_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  reviewer_id TEXT,
-  target_id TEXT,
+  reviewId INTEGER PRIMARY KEY AUTOINCREMENT,
+  reviewerId TEXT,
+  targetId TEXT,
   stars INTEGER,
   feedback TEXT,
-  created_at INTEGER
+  createdAt INTEGER
 );
 
+/* =========================
+   GIVEAWAYS
+========================= */
 CREATE TABLE IF NOT EXISTS giveaways (
-  giveaway_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  channel_id TEXT,
-  message_id TEXT,
+  giveawayId INTEGER PRIMARY KEY AUTOINCREMENT,
+  channelId TEXT,
+  messageId TEXT,
   item TEXT,
-  end_time INTEGER,
+  endTime INTEGER,
   data TEXT
 );
 
+/* =========================
+   AUCTIONS
+========================= */
 CREATE TABLE IF NOT EXISTS auctions (
-  auction_id TEXT PRIMARY KEY,
-  channel_id TEXT,
-  message_id TEXT,
-  seller_id TEXT,
+  auctionId TEXT PRIMARY KEY,
+  channelId TEXT,
+  messageId TEXT,
+  sellerId TEXT,
+
   item TEXT,
   description TEXT,
   currency TEXT,
-  initial_bid REAL,
-  current_bid REAL,
-  highest_bidder_id TEXT,
-  end_time INTEGER,
+
+  initialBid REAL,
+  currentBid REAL,
+  highestBidderId TEXT,
+
+  endTime INTEGER,
   data TEXT
 );
 
+/* =========================
+   TICKETS
+========================= */
 CREATE TABLE IF NOT EXISTS tickets (
-  ticket_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id TEXT,
-  channel_id TEXT,
-  created_at INTEGER
+  ticketId INTEGER PRIMARY KEY AUTOINCREMENT,
+  userId TEXT,
+  channelId TEXT,
+  createdAt INTEGER
 );
 `);
 
