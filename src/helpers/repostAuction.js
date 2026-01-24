@@ -16,6 +16,7 @@ module.exports.repostAuction = async function repostAuction(client, auction) {
 
     const newMessage = await channel.send({
       content: `Auction for **${auction.item}**`,
+      files: auction.images ?? [],
       embeds: [embed],
       components: [buttons]
     });
