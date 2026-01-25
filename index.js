@@ -6,6 +6,8 @@ const {
   scheduleReminders
 } = require('./src/helpers/auctionCore');
 
+const { saveSell } = require('./src/database/sellRepository');
+
 const {
   loadActiveSells,
   saveActiveSells
@@ -531,7 +533,7 @@ client.on('messageCreate', async message => {
       images: files
     });
 
-    saveActiveSells();
+    saveSell(activeSells.get(sellId));
 
     sellDrafts.delete(message.author.id);
     return;
