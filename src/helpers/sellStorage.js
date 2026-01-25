@@ -1,20 +1,19 @@
-const fs = require('fs');
+const { loadSells } = require('../database/sellRepository');
 const { activeSells } = require('../utils/state');
 
-const SELLS_FILE = './activeSells.json';
-
 function loadActiveSells() {
-  if (!fs.existsSync(SELLS_FILE)) return;
+  const sellsFromDb = loadSells();
 
-  const data = JSON.parse(fs.readFileSync(SELLS_FILE, 'utf8'));
-  for (const [id, sell] of Object.entries(data)) {
-    activeSells.set(id, sell);
+  for (const [sellId, sell] of sellsFromDb.entries()) {
+    activeSells.set(sellId, sell);
   }
+
+  console.log(`🟡 Loaded ${activeSells.size} sells from database`);
 }
 
 function saveActiveSells() {
-  const serializable = Object.fromEntries(activeSells);
-  fs.writeFileSync(SELLS_FILE, JSON.stringify(serializable, null, 2));
+  // agora não faz nada
+  // persistência é feita individualmente
 }
 
 module.exports = {
