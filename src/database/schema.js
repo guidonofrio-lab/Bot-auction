@@ -9,7 +9,7 @@ db.exec(`
 /* =========================
    SELLS
 ========================= */
-CREATE TABLE sells (
+CREATE TABLE IF NOT EXISTS sells (
   sellId TEXT PRIMARY KEY,
   channelId TEXT,
   messageId TEXT,
