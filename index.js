@@ -282,8 +282,7 @@ client.once('ready', async () => {
     // 🔔 END TIMEOUT
     auction.endTimeout = setTimeout(async () => {
       try {
-        await repostAuction(client, auction);
-        await sendEndDM(client, auction);
+        await endAuction(client, auction.auctionId);
       } catch (err) {
         console.error(`Failed to end auction ${auctionId}`, err);
       }
@@ -293,7 +292,7 @@ client.once('ready', async () => {
     const tenMin = remaining - 10 * 60 * 1000;
     if (tenMin > 0) {
       auction.tenMinDmTimeout = setTimeout(() => {
-        checkAntiSniper(client, auction);
+        sendTenMinDMs(client, auction);
       }, tenMin);
     }
 
