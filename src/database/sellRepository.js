@@ -1,4 +1,4 @@
-const db = require('./db');
+const dbPath = path.join(__dirname, 'database.sqlite');
 
 /* =========================
    INSERT / UPDATE SELL
