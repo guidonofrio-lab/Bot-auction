@@ -994,3 +994,4 @@ if (interaction.isModalSubmit() && interaction.customId.startsWith('auto_bid:'))
     ephemeral: true
   });
 }
+}
