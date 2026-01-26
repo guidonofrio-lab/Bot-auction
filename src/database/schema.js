@@ -7,6 +7,8 @@ const db = require('./db');
 db.exec(`
 DROP TABLE IF EXISTS sells;
 
+console.log('🟣 Database schema reset');
+
 
 /* =========================
    SELLS
