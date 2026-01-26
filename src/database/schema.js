@@ -5,7 +5,6 @@ const db = require('./db');
 ========================= */
 
 db.exec(`
-DROP TABLE IF EXISTS sells;
 
 /* =========================
    SELLS
@@ -99,4 +98,4 @@ CREATE TABLE IF NOT EXISTS tickets (
 );
 `);
 
-console.log('🟣 Database schema loaded (sells reset)');
+console.log('🟣 Database schema loaded');
