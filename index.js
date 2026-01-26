@@ -3,7 +3,9 @@ require('./src/database/schema');
 
 const {
   endAuction,
-  scheduleReminders
+  scheduleReminders,
+  scheduleAutoBid,
+  checkAntiSniper
 } = require('./src/helpers/auctionCore');
 
 const { loadSells } = require('./src/database/sellRepository');
@@ -316,19 +318,6 @@ client.once('ready', async () => {
   /* =========================
      START CHANNEL CHECKER
   ========================= */
-  setInterval(checkAuctionChannels, CHANNEL_CHECK_INTERVAL);
-  await checkAuctionChannels();
-});
-
-  // 🔥 RESTAURA SELLS DO SQLITE
-  const dbSells = loadSells();
-
-  for (const [sellId, sell] of dbSells.entries()) {
-    activeSells.set(sellId, sell);
-  }
-
-  console.log(`🟢 Restored ${activeSells.size} sells from database`);
-
   setInterval(checkAuctionChannels, CHANNEL_CHECK_INTERVAL);
   await checkAuctionChannels();
 });
