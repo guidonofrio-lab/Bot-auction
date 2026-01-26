@@ -5,6 +5,9 @@ const db = require('./db');
 ========================= */
 
 db.exec(`
+DROP TABLE IF EXISTS sells;
+
+
 /* =========================
    SELLS
 ========================= */
