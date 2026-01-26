@@ -69,7 +69,9 @@ CREATE TABLE IF NOT EXISTS giveaways (
 /* =========================
    AUCTIONS
 ========================= */
-CREATE TABLE IF NOT EXISTS auctions (
+DROP TABLE IF EXISTS auctions;
+
+CREATE TABLE auctions (
   auctionId TEXT PRIMARY KEY,
   channelId TEXT,
   messageId TEXT,
@@ -83,8 +85,11 @@ CREATE TABLE IF NOT EXISTS auctions (
   currentBid REAL,
   highestBidderId TEXT,
 
-  endTime INTEGER,
-  data TEXT
+  bidders TEXT,      -- JSON array
+  autoBids TEXT,     -- JSON object
+
+  startTime INTEGER,
+  endTime INTEGER
 );
 
 /* =========================
