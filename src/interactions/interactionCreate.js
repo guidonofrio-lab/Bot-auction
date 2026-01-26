@@ -4,6 +4,11 @@ const {
 } = require('../helpers/auctionCore');
 
 const {
+  saveAuction,
+  deleteAuction
+} = require('../database/auctionRepository');
+
+const {
   buildOrderOpenEmbed,
   buildOrderAddItemEmbed
 } = require('../helpers/orderEmbeds');
@@ -136,6 +141,8 @@ module.exports = async function interactionCreateHandler(client, interaction) {
 if (!channel) {
   auction.isUpdating = false;
   activeAuctions.delete(auctionId);
+
+deleteAuction(auctionId);
   return interaction.reply({ content: `✅ Auction ${auctionId} canceled.`, ephemeral: true });
 }
     const auctionMessage = await channel.messages.fetch(auction.messageId).catch(() => null);
@@ -840,6 +847,7 @@ if (!channel) {
       checkAntiSniper(client, auction);
 scheduleAutoBid(client, auction, interaction.user.id);
       await repostAuction(client, auction);
+saveAuction(auction);
     }
 
     /* ===== CUSTOM BID ===== */
@@ -925,48 +933,64 @@ scheduleAutoBid(client, auction, interaction.user.id);
     checkAntiSniper(client, auction);
 scheduleAutoBid(client, auction, interaction.user.id);
     await repostAuction(client, auction);
+    saveAuction(auction);
 
     await interaction.deleteReply();
   }
 
-  /* ========= AUTOBID MODAL ========= */
-  if (interaction.isModalSubmit() && interaction.customId.startsWith('auto_bid:')) {
+ /* ========= AUTOBID MODAL ========= */
+if (interaction.isModalSubmit() && interaction.customId.startsWith('auto_bid:')) {
 
-    const auctionId = interaction.customId.split(':')[1];
-    const auction = activeAuctions.get(auctionId);
+  const auctionId = interaction.customId.split(':')[1];
+  const auction = activeAuctions.get(auctionId);
 
-    const max = Number(interaction.fields.getTextInputValue('max'));
-    if (isNaN(max) || max <= auction.currentBid) {
-      return interaction.reply({ content: '❌ Max bid must be higher than current bid.', ephemeral: true });
-    }
-
-    if (!auction.autoBids) auction.autoBids = new Map();
-    auction.autoBids.set(interaction.user.id, max);
-    auction.bidders.add(interaction.user.id);
-
-    // se já tem lances e não é o líder, agenda reação
-    if (auction.hasBids && auction.highestBidderId !== interaction.user.id) {
-      scheduleAutoBid(client, auction, auction.highestBidderId);
-    }
-
-    // se leilão vazio, assume imediatamente
-    if (!auction.hasBids) {
-      auction.currentBid = auction.initialBid;
-      auction.hasBids = true;
-
-      await interaction.channel.send(
-        `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
-      );
-
-      sendBidDMToSeller(client, auction.sellerId, auction, auction.currentBid, interaction.user.id);
-
-      checkAntiSniper(client, auction);
-      await repostAuction(client, auction);
-    }
-
+  const max = Number(interaction.fields.getTextInputValue('max'));
+  if (isNaN(max) || max <= auction.currentBid) {
     return interaction.reply({
-      content: `✅ AutoBid enabled up to **${max} ${auction.currency}**`,
+      content: '❌ Max bid must be higher than current bid.',
       ephemeral: true
     });
   }
-};
+
+  if (!auction.autoBids) auction.autoBids = new Map();
+  auction.autoBids.set(interaction.user.id, max);
+  auction.bidders.add(interaction.user.id);
+
+  // ✅ salva depois de alterar
+  saveAuction(auction);
+
+  // se já tem lances e não é o líder, agenda reação
+  if (auction.hasBids && auction.highestBidderId !== interaction.user.id) {
+    scheduleAutoBid(client, auction, auction.highestBidderId);
+  }
+
+  // se leilão vazio, assume imediatamente
+  if (!auction.hasBids) {
+    auction.currentBid = auction.initialBid;
+    auction.hasBids = true;
+    auction.highestBidderId = interaction.user.id;
+
+    await interaction.channel.send(
+      `<@${interaction.user.id}> has bid **${auction.currentBid} ${auction.currency}** on the auction!`
+    );
+
+    sendBidDMToSeller(
+      client,
+      auction.sellerId,
+      auction,
+      auction.currentBid,
+      interaction.user.id
+    );
+
+    checkAntiSniper(client, auction);
+    await repostAuction(client, auction);
+
+    // ✅ salva novamente porque o estado mudou
+    saveAuction(auction);
+  }
+
+  return interaction.reply({
+    content: `✅ AutoBid enabled up to **${max} ${auction.currency}**`,
+    ephemeral: true
+  });
+}
