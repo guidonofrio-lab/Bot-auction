@@ -288,13 +288,8 @@ client.once('ready', async () => {
       }
     }, remaining);
 
-    // ⏰ 10 MIN REMINDER
-    const tenMin = remaining - 10 * 60 * 1000;
-    if (tenMin > 0) {
-      auction.tenMinDmTimeout = setTimeout(() => {
-        sendTenMinDMs(client, auction);
-      }, tenMin);
-    }
+    // 🔔 TODOS OS REMINDERS (centralizado)
+    scheduleReminders(client, auction)
 
     // 🤖 AUTOBIDS
     if (auction.autoBids && auction.autoBids.size > 0 && auction.highestBidderId) {
