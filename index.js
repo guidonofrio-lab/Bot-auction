@@ -6,12 +6,9 @@ const {
   scheduleReminders
 } = require('./src/helpers/auctionCore');
 
-const { saveSell } = require('./src/database/sellRepository');
+const { loadSells } = require('./src/database/sellRepository');
 
-const {
-  loadActiveSells,
-  saveActiveSells
-} = require('./src/helpers/sellStorage');
+const { saveSell } = require('./src/database/sellRepository');
 
 const {
   buildAuctionEmbed,
@@ -267,11 +264,17 @@ client.once('ready', async () => {
   console.log(`Auctioneer ONLINE as ${client.user.tag}`);
   await registerCommands();
 
-  loadActiveSells();
+  // 🔥 RESTAURA SELLS DO SQLITE
+  const dbSells = loadSells();
 
-  // Iniciar verificação periódica de canais de leilão
+  for (const [sellId, sell] of dbSells.entries()) {
+    activeSells.set(sellId, sell);
+  }
+
+  console.log(`🟢 Restored ${activeSells.size} sells from database`);
+
   setInterval(checkAuctionChannels, CHANNEL_CHECK_INTERVAL);
-  await checkAuctionChannels(); // Executar imediatamente na inicialização
+  await checkAuctionChannels();
 });
 
 /* =========================
