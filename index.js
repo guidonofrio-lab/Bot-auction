@@ -289,6 +289,9 @@ client.once('ready', async () => {
     }, remaining);
 
     // 🔔 TODOS OS REMINDERS (centralizado)
+    auction.reminderTimeouts = [];
+    auction.tenMinDmTimeout = null;
+    
     scheduleReminders(client, auction)
 
     // 🤖 AUTOBIDS
