@@ -1,5 +1,5 @@
 const db = require('./db');
- 
+
 /* =========================
    DATABASE SCHEMA
 ========================= */
@@ -10,7 +10,7 @@ DROP TABLE IF EXISTS sells;
 /* =========================
    SELLS
 ========================= */
-CREATE TABLE IF NOT EXISTS sells (
+CREATE TABLE sells (
   sellId TEXT PRIMARY KEY,
   channelId TEXT,
   messageId TEXT,
