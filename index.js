@@ -264,6 +264,54 @@ client.once('ready', async () => {
   console.log(`Auctioneer ONLINE as ${client.user.tag}`);
   await registerCommands();
 
+  const { loadActiveAuctions } = require('./database/auctionRepository');
+  const { activeAuctions } = require('./utils/state');
+  const { repostAuction } = require('./helpers/repostAuction');
+  const {
+    scheduleAutoBid,
+    checkAntiSniper
+  } = require('./helpers/auctionCore');
+  const { sendEndDM } = require('./helpers');
+
+  client.once('ready', async () => {
+    console.log(`Auctioneer ONLINE as ${client.user.tag}`);
+
+    const restoredAuctions = loadActiveAuctions();
+
+    for (const [auctionId, auction] of restoredAuctions) {
+      activeAuctions.set(auctionId, auction);
+
+      const remaining = auction.endTime - Date.now();
+      if (remaining <= 0) continue;
+
+    /* ===== END TIMEOUT ===== */
+      auction.endTimeout = setTimeout(async () => {
+        try {
+          await repostAuction(client, auction);
+          await sendEndDM(client, auction);
+        } catch (err) {
+          console.error(`Failed to end auction ${auctionId}`, err);
+        }
+      }, remaining);
+
+    /* ===== 10 MIN REMINDER ===== */
+      const tenMin = remaining - 10 * 60 * 1000;
+      if (tenMin > 0) {
+        auction.tenMinDmTimeout = setTimeout(() => {
+        // você já tem essa função
+          checkAntiSniper(client, auction);
+        }, tenMin);
+      }
+
+    /* ===== AUTOBIDS ===== */
+      if (auction.autoBids && auction.autoBids.size > 0 && auction.highestBidderId) {
+        scheduleAutoBid(client, auction, auction.highestBidderId);
+      }
+    }
+
+    console.log(`🟢 Restored ${activeAuctions.size} active auctions`);
+  });
+
   // 🔥 RESTAURA SELLS DO SQLITE
   const dbSells = loadSells();
 
