@@ -607,6 +607,30 @@ if (!channel) {
     draft.timeout = setTimeout(() => auctionDrafts.delete(interaction.user.id), 60000);
   }
 
+  /* ========= CLOSE ORDER BUTTON ========= */
+  if (interaction.isButton() && interaction.customId === 'close_order') {
+    await interaction.deferReply({ ephemeral: true });
+
+    const member = await interaction.guild.members.fetch(interaction.user.id);
+
+    if (
+      !member.roles.cache.has(MOD_ROLE_ID) &&
+      !member.roles.cache.has(ADMIN_ROLE_ID)
+    ) {
+      return interaction.editReply({
+        content: '❌ Only moderators or admins can close orders.',
+        ephemeral: true
+      });
+    }
+
+    await interaction.editReply({
+      content: '🛑 Closing order...',
+      ephemeral: true
+    });
+
+    await interaction.channel.delete().catch(() => null);
+  }
+  
   /* ========= TICKET BUTTONS ========= */
   if (interaction.isButton() && interaction.customId === 'create_ticket') {
     await interaction.deferReply({ ephemeral: true });
@@ -645,31 +669,6 @@ if (!channel) {
       SendMessages: true,
       ReadMessageHistory: true
     });
-
-    /* ========= CLOSE ORDER BUTTON ========= */
-    if (interaction.isButton() && interaction.customId === 'close_order') {
-      await interaction.deferReply({ ephemeral: true });
-
-      // (opcional) validação de permissão
-      const member = await interaction.guild.members.fetch(interaction.user.id);
-      if (
-        !member.roles.cache.has(MOD_ROLE_ID) &&
-        !member.roles.cache.has(ADMIN_ROLE_ID)
-     ) {
-        return interaction.editReply({
-      content: '❌ Only moderators or admins can close orders.',
-      ephemeral: true
-        });
-      }
-
-      await interaction.editReply({
-        content: '🛑 Closing order...',
-        ephemeral: true
-      });
-
-      // fecha o canal da order
-      await interaction.channel.delete().catch(() => null);
-    }
 
     const closeButton = new ActionRowBuilder().addComponents(
       new ButtonBuilder()
