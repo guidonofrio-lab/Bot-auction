@@ -1,44 +1,52 @@
-const dbPath = path.join(__dirname, 'database.sqlite');
+const db = require('./db');
 
 /* =========================
    INSERT / UPDATE SELL
 ========================= */
 function saveSell(sell) {
-  const stmt = dbPath.prepare(`
+  const stmt = db.prepare(`
     INSERT OR REPLACE INTO sells (
-      sell_id,
-      channel_id,
-      message_id,
-      seller_id,
+      sellId,
+      channelId,
+      messageId,
+      sellerId,
+
       item,
       description,
-      price_egg_embryo_pair,
-      currency_egg_embryo,
-      price_adult_pair,
-      currency_adult,
-      price_ig,
-      currency_ig,
-      price_rmt,
-      currency_rmt,
-      is_sell_item,
-      data
+
+      priceEggEmbryoPair,
+      currencyEggEmbryo,
+      priceAdultPair,
+      currencyAdult,
+
+      priceIg,
+      currencyIg,
+      priceRmt,
+      currencyRmt,
+
+      isSellItem,
+      images
     ) VALUES (
       @sellId,
       @channelId,
       @messageId,
       @sellerId,
+
       @item,
       @description,
+
       @priceEggEmbryoPair,
       @currencyEggEmbryo,
       @priceAdultPair,
       @currencyAdult,
+
       @priceIg,
       @currencyIg,
       @priceRmt,
       @currencyRmt,
+
       @isSellItem,
-      @data
+      @images
     )
   `);
 
@@ -62,7 +70,7 @@ function saveSell(sell) {
     currencyRmt: sell.currencyRmt ?? null,
 
     isSellItem: sell.isSellItem ? 1 : 0,
-    data: JSON.stringify(sell)
+    images: JSON.stringify(sell.images ?? [])
   });
 }
 
@@ -71,12 +79,31 @@ function saveSell(sell) {
 ========================= */
 function loadSells() {
   const rows = db.prepare(`SELECT * FROM sells`).all();
-
   const sells = new Map();
 
   for (const row of rows) {
-    const parsed = JSON.parse(row.data);
-    sells.set(row.sell_id, parsed);
+    sells.set(row.sellId, {
+      sellId: row.sellId,
+      channelId: row.channelId,
+      messageId: row.messageId,
+      sellerId: row.sellerId,
+
+      item: row.item,
+      description: row.description,
+
+      priceEggEmbryoPair: row.priceEggEmbryoPair,
+      currencyEggEmbryo: row.currencyEggEmbryo,
+      priceAdultPair: row.priceAdultPair,
+      currencyAdult: row.currencyAdult,
+
+      priceIg: row.priceIg,
+      currencyIg: row.currencyIg,
+      priceRmt: row.priceRmt,
+      currencyRmt: row.currencyRmt,
+
+      isSellItem: !!row.isSellItem,
+      images: JSON.parse(row.images || '[]')
+    });
   }
 
   return sells;
@@ -86,7 +113,7 @@ function loadSells() {
    DELETE SELL
 ========================= */
 function deleteSell(sellId) {
-  db.prepare(`DELETE FROM sells WHERE sell_id = ?`).run(sellId);
+  db.prepare(`DELETE FROM sells WHERE sellId = ?`).run(sellId);
 }
 
 module.exports = {
