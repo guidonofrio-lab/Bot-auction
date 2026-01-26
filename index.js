@@ -425,6 +425,8 @@ client.on('messageCreate', async message => {
 
     scheduleReminders(client, auction);
     activeAuctions.set(auctionId, auction);
+    const { saveAuction } = require('./src/database/auctionRepository');
+    saveAuction(auction);
 
     auctionDrafts.delete(message.author.id);
     return;
