@@ -4,7 +4,7 @@ const dbPath = path.join(__dirname, 'database.sqlite');
    INSERT / UPDATE SELL
 ========================= */
 function saveSell(sell) {
-  const stmt = db.prepare(`
+  const stmt = dbPath.prepare(`
     INSERT OR REPLACE INTO sells (
       sell_id,
       channel_id,
