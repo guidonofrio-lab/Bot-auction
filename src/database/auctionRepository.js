@@ -63,8 +63,43 @@ function saveAuction(auction) {
 /* =========================
    LOAD ACTIVE AUCTIONS
 ========================= */
-function loadAuctions() {
-  return db.prepare(`SELECT * FROM auctions`).all();
+function loadActiveAuctions() {
+  const rows = db.prepare(`
+    SELECT * FROM auctions
+    WHERE endTime > ?
+  `).all(Date.now());
+
+  const auctions = new Map();
+
+  for (const row of rows) {
+    auctions.set(row.auctionId, {
+      auctionId: row.auctionId,
+      channelId: row.channelId,
+      messageId: row.messageId,
+      sellerId: row.sellerId,
+
+      item: row.item,
+      description: row.description,
+      currency: row.currency,
+
+      initialBid: row.initialBid,
+      currentBid: row.currentBid,
+      highestBidderId: row.highestBidderId,
+
+      bidders: new Set(JSON.parse(row.bidders || '[]')),
+      autoBids: new Map(Object.entries(JSON.parse(row.autoBids || '{}'))),
+
+      startTime: row.startTime,
+      endTime: row.endTime,
+
+      endTimeout: null,
+      reminderTimeouts: [],
+      tenMinDmTimeout: null,
+      isUpdating: false
+    });
+  }
+
+  return auctions;
 }
 
 /* =========================
@@ -76,6 +111,6 @@ function deleteAuction(auctionId) {
 
 module.exports = {
   saveAuction,
-  loadAuctions,
+  loadActiveAuctions,
   deleteAuction
 };
