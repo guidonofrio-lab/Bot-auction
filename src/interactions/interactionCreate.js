@@ -68,7 +68,7 @@ const {
 
 module.exports = async function interactionCreateHandler(client, interaction) {
 
-  const member = interaction.guild
+  const member = interaction.guild;
 
   /* ========= /auction ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
