@@ -6,8 +6,8 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "migrate": "echo 'no migrations'"
-  }
+    "migrate": "echo \"no migrations\""
+  },
   "engines": {
     "node": "18.x"
   },
