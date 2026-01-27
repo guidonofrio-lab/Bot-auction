@@ -67,17 +67,24 @@ const {
 } = require('../config/constants');
 
 module.exports = async function interactionCreateHandler(client, interaction) {
+  
+    // 🔒 Ignora interações fora de servidores (DM, webhook, etc)
+  if (!interaction.guild) return;
 
-  const member = interaction.guild
-  ? await interaction.guild.members.fetch(interaction.user.id)
-  : null;
-  if (!member || !member.roles.cache.has(AUCTION_ROLE_ID)) {
+  let member = null;
 
-  /* ========= /auction ========= */
+  if (interaction.guild) {
+    try {
+      member = await interaction.guild.members.fetch(interaction.user.id);
+    } catch (err) {
+      member = null;
+    }
+  }
+
+    /* ========= /auction ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
 
-
-    if (!member.roles.cache.has(AUCTION_ROLE_ID)) {
+    if (!member || !member.roles.cache.has(AUCTION_ROLE_ID)) {
       return interaction.reply({
         content: '❌ You must have the Auction Member role.',
         ephemeral: true
@@ -85,9 +92,14 @@ module.exports = async function interactionCreateHandler(client, interaction) {
     }
 
     // Verificar se já existe um leilão ativo no canal
-    const activeInChannel = Array.from(activeAuctions.values()).some(auction => auction.channelId === interaction.channel.id);
+    const activeInChannel = Array.from(activeAuctions.values())
+      .some(auction => auction.channelId === interaction.channel.id);
+
     if (activeInChannel) {
-      return interaction.reply({ content: '❌ There is already an active auction in this channel.', ephemeral: true });
+      return interaction.reply({
+        content: '❌ There is already an active auction in this channel.',
+        ephemeral: true
+      });
     }
 
     const modal = new ModalBuilder()
@@ -106,7 +118,10 @@ module.exports = async function interactionCreateHandler(client, interaction) {
           new TextInputBuilder()
             .setCustomId(id)
             .setLabel(label)
-            .setStyle(id === 'description' ? TextInputStyle.Paragraph : TextInputStyle.Short)
+            .setStyle(id === 'description'
+              ? TextInputStyle.Paragraph
+              : TextInputStyle.Short
+            )
             .setRequired(true)
         )
       );
@@ -876,9 +891,12 @@ saveAuction(auction);
     /* ===== AUTOBID ===== */
     if (action === 'bid_auto') {
 
-      if (!interaction.member.roles.cache.has(AUTOBID_ROLE_ID)) {
-        return interaction.reply({ content: '❌ AutoBid is a premium feature.', ephemeral: true });
-      }
+      if (!member || !member.roles.cache.has(AUTOBID_ROLE_ID)) {
+  return interaction.reply({
+    content: '❌ AutoBid is a premium feature.',
+    ephemeral: true
+  });
+}
 
       const modal = new ModalBuilder()
         .setCustomId(`auto_bid:${auctionId}`)
