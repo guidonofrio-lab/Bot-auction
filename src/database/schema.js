@@ -69,7 +69,6 @@ CREATE TABLE IF NOT EXISTS giveaways (
 /* =========================
    AUCTIONS
 ========================= */
-DROP TABLE IF EXISTS auctions;
 
 CREATE TABLE auctions (
   auctionId TEXT PRIMARY KEY,
