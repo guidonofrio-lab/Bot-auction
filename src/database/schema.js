@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS giveaways (
    AUCTIONS
 ========================= */
 
-CREATE TABLE auctions (
+CREATE TABLE IF NOT EXISTS auctions (
   auctionId TEXT PRIMARY KEY,
   channelId TEXT,
   messageId TEXT,
