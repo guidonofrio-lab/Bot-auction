@@ -18,6 +18,8 @@ const {
 } = require('./index');
 
 function scheduleReminders(client, auction) {
+  const remaining = auction.endTime - Date.now();
+if (remaining <= 0) return;
   const durationMs = auction.duration * 60 * 60 * 1000;
   const reminders = [];
 
@@ -75,6 +77,8 @@ await channel.send(
 }
 
 async function scheduleAutoBid(client, auction, lastBidderId) {
+  const remaining = auction.endTime - Date.now();
+if (remaining <= 0) return;
   if (auction.autoBidTimeout) return;
 
   auction.autoBidTimeout = setTimeout(async () => {
