@@ -84,15 +84,13 @@ function loadActiveAuctions() {
       description: row.description,
       currency: row.currency,
 
-      initialBid: row.initialBid,
-      currentBid: row.currentBid,
+      initialBid: Number(row.initialBid),
+      currentBid: Number(row.currentBid),
       highestBidderId: row.highestBidderId,
 
       bidders: new Set(JSON.parse(row.bidders || '[]')),
       autoBids: new Map(
-        Object.entries(
-          JSON.parse(row.autoBids ?? '{}')
-        )
+        Object.entries(JSON.parse(row.autoBids || '{}'))
       ),
 
       startTime: Number(row.startTime),
