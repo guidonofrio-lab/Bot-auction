@@ -53,10 +53,14 @@ function saveAuction(auction) {
     highestBidderId: auction.highestBidderId ?? null,
 
     bidders: JSON.stringify([...auction.bidders]),
-    autoBids: JSON.stringify(Object.fromEntries(auction.autoBids)),
+    autoBids: new Map(
+      Object.entries(
+        JSON.parse(row.autoBids ?? '{}')
+      )
+    ),
 
-    startTime: auction.startTime,
-    endTime: auction.endTime
+    startTime: Number(row.startTime),
+    endTime: Number(row.endTime),
   });
 }
 
@@ -87,10 +91,14 @@ function loadActiveAuctions() {
       highestBidderId: row.highestBidderId,
 
       bidders: new Set(JSON.parse(row.bidders || '[]')),
-      autoBids: new Map(Object.entries(JSON.parse(row.autoBids || '{}'))),
+      autoBids: new Map(
+        Object.entries(
+          JSON.parse(row.autoBids ?? '{}')
+        )
+      ),
 
-      startTime: row.startTime,
-      endTime: row.endTime,
+      startTime: Number(row.startTime),
+      endTime: Number(row.endTime),
 
       endTimeout: null,
       reminderTimeouts: [],
