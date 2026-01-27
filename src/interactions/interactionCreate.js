@@ -19,7 +19,6 @@ const { repostAuction } = require('../helpers/repostAuction');
 
 const {
   sendOutbidDM,
-  sendTenMinDMs,
   sendBidDMToSeller,
   sendEndDM,
   sendGiveawayEmbed,
@@ -76,7 +75,6 @@ module.exports = async function interactionCreateHandler(client, interaction) {
   /* ========= /auction ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
 
-    const member = await interaction.guild.members.fetch(interaction.user.id);
 
     if (!member.roles.cache.has(AUCTION_ROLE_ID)) {
       return interaction.reply({
@@ -132,7 +130,6 @@ module.exports = async function interactionCreateHandler(client, interaction) {
 
     // Cancelar timeouts
     if (auction.endTimeout) clearTimeout(auction.endTimeout);
-    if (auction.autoBidTimeout) clearTimeout(auction.autoBidTimeout);
     if (auction.reminderTimeouts) auction.reminderTimeouts.forEach(t => clearTimeout(t));
     if (auction.tenMinDmTimeout) clearTimeout(auction.tenMinDmTimeout);
 
@@ -581,7 +578,6 @@ deleteAuction(auctionId);
     const durationHours = Number(interaction.values[0]);
 
     if (durationHours === 0.5) {
-      const member = await interaction.guild.members.fetch(interaction.user.id);
 
       const isMod = member.roles.cache.has(MOD_ROLE_ID);
       const isAdmin = member.roles.cache.has(ADMIN_ROLE_ID);
@@ -618,7 +614,6 @@ deleteAuction(auctionId);
   if (interaction.isButton() && interaction.customId === 'close_order') {
     await interaction.deferReply({ ephemeral: true });
 
-    const member = await interaction.guild.members.fetch(interaction.user.id);
 
     if (
       !member.roles.cache.has(MOD_ROLE_ID) &&
@@ -804,7 +799,14 @@ deleteAuction(auctionId);
     }
 
   /* ========= BID BUTTONS ========= */
-  if (interaction.isButton() && interaction.customId.includes(':')) {
+  if (
+  interaction.isButton() &&
+  (
+    interaction.customId.startsWith('bid_min:') ||
+    interaction.customId.startsWith('bid_custom:') ||
+    interaction.customId.startsWith('bid_auto:')
+  )
+) {
 
     const [action, auctionId] = interaction.customId.split(':');
     const auction = activeAuctions.get(auctionId);
@@ -994,4 +996,4 @@ if (interaction.isModalSubmit() && interaction.customId.startsWith('auto_bid:'))
     ephemeral: true
   });
 }
-}
+};
