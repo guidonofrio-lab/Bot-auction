@@ -3,6 +3,17 @@ console.log('NODE_ENV:', process.env.NODE_ENV);
 console.log('TOKEN exists?', !!process.env.DISCORD_TOKEN);
 console.log('GUILD_ID exists?', !!process.env.GUILD_ID);
 
+console.log('BOOT 1');
+
+require('./src/database/db');
+console.log('BOOT 2');
+
+require('./src/database/auctionRepository');
+console.log('BOOT 3');
+
+require('./src/events/interactionCreate');
+console.log('BOOT 4');
+
 process.on('unhandledRejection', err => {
   console.error('UNHANDLED REJECTION:', err);
 });
@@ -655,6 +666,12 @@ if (!process.env.DISCORD_TOKEN) {
 if (!process.env.GUILD_ID) {
   throw new Error('GUILD_ID is missing');
 }
+
+console.log('BEFORE LOGIN');
+
+await client.login(process.env.TOKEN);
+
+console.log('AFTER LOGIN');
 
 console.log('🚀 Bot starting...');
 /* =========================
