@@ -66,7 +66,7 @@ function saveAuction(auction) {
 function loadActiveAuctions() {
   const rows = db.prepare(`
     SELECT * FROM auctions
-    WHERE endTime > ?
+    WHERE CAST(endTime AS INTEGER) > ?
   `).all(Date.now());
 
   const auctions = new Map();
