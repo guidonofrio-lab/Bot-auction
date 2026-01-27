@@ -1,106 +1,42 @@
 const db = require('./db');
- 
-/* =========================
-   DATABASE SCHEMA
-========================= */
 
-db.exec(`
+function loadSchema() {
+  // =========================
+  // AUCTIONS
+  // =========================
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS auctions (
+      auctionId TEXT PRIMARY KEY,
+      channelId TEXT NOT NULL,
+      messageId TEXT NOT NULL,
+      sellerId TEXT NOT NULL,
 
-/* =========================
-   SELLS
-========================= */
-CREATE TABLE IF NOT EXISTS sells (
-  sellId TEXT PRIMARY KEY,
-  channelId TEXT,
-  messageId TEXT,
-  sellerId TEXT,
+      item TEXT NOT NULL,
+      description TEXT NOT NULL,
+      currency TEXT NOT NULL,
 
-  item TEXT,
-  description TEXT,
+      initialBid INTEGER NOT NULL,
+      currentBid INTEGER NOT NULL,
+      highestBidderId TEXT,
 
-  priceEggEmbryoPair REAL,
-  currencyEggEmbryo TEXT,
-  priceAdultPair REAL,
-  currencyAdult TEXT,
+      bidders TEXT NOT NULL,
+      autoBids TEXT NOT NULL,
 
-  priceIg TEXT,
-  currencyIg TEXT,
-  priceRmt REAL,
-  currencyRmt TEXT,
+      startTime INTEGER NOT NULL,
+      endTime INTEGER NOT NULL
+    )
+  `).run();
 
-  isSellItem INTEGER DEFAULT 0,
-  images TEXT
-);
+  // =========================
+  // OPTIONAL: INDEXES
+  // (melhora performance, não quebra nada)
+  // =========================
+  db.prepare(`
+    CREATE INDEX IF NOT EXISTS idx_auctions_endTime
+    ON auctions(endTime)
+  `).run();
 
-/* =========================
-   ORDERS
-========================= */
-CREATE TABLE IF NOT EXISTS orders (
-  orderId INTEGER PRIMARY KEY AUTOINCREMENT,
-  userId TEXT,
-  channelId TEXT,
-  createdAt INTEGER
-);
+  console.log('🟣 Database schema loaded');
+}
 
-/* =========================
-   REVIEWS
-========================= */
-CREATE TABLE IF NOT EXISTS reviews (
-  reviewId INTEGER PRIMARY KEY AUTOINCREMENT,
-  reviewerId TEXT,
-  targetId TEXT,
-  stars INTEGER,
-  feedback TEXT,
-  createdAt INTEGER
-);
-
-/* =========================
-   GIVEAWAYS
-========================= */
-CREATE TABLE IF NOT EXISTS giveaways (
-  giveawayId INTEGER PRIMARY KEY AUTOINCREMENT,
-  channelId TEXT,
-  messageId TEXT,
-  item TEXT,
-  endTime INTEGER,
-  data TEXT
-);
-
-/* =========================
-   AUCTIONS
-========================= */
-DROP TABLE IF EXISTS auctions;
-
-CREATE TABLE auctions (
-  auctionId TEXT PRIMARY KEY,
-  channelId TEXT,
-  messageId TEXT,
-  sellerId TEXT,
-
-  item TEXT,
-  description TEXT,
-  currency TEXT,
-
-  initialBid REAL,
-  currentBid REAL,
-  highestBidderId TEXT,
-
-  bidders TEXT,      -- JSON array
-  autoBids TEXT,     -- JSON object
-
-  startTime INTEGER,
-  endTime INTEGER
-);
-
-/* =========================
-   TICKETS
-========================= */
-CREATE TABLE IF NOT EXISTS tickets (
-  ticketId INTEGER PRIMARY KEY AUTOINCREMENT,
-  userId TEXT,
-  channelId TEXT,
-  createdAt INTEGER
-);
-`);
-
-console.log('🟣 Database schema loaded');
+module.exports = { loadSchema };
