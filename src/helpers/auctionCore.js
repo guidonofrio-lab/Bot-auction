@@ -158,8 +158,13 @@ async function endAuction(client, auctionId) {
   const auction = activeAuctions.get(auctionId);
   if (!auction) return;
 
+  if (auction.autoBidTimeout) {
+    clearTimeout(auction.autoBidTimeout);
+    auction.autoBidTimeout = null;
+  }
+
   const channel = await client.channels.fetch(auction.channelId).catch(() => null);
-if (!channel) return;
+  if (!channel) return;
 
   if (auction.hasBids) {
     await channel.send({
