@@ -37,7 +37,7 @@ function saveAuction(auction) {
       @endTime
     )
   `);
-
+ 
   stmt.run({
     auctionId: auction.auctionId,
     channelId: auction.channelId,
