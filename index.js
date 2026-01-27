@@ -4,6 +4,8 @@ const { Client, GatewayIntentBits } = require('discord.js');
 const interactionCreateHandler = require('./src/events/interactionCreate');
 const { loadActiveAuctions } = require('./src/database/auctionRepository');
 const { activeAuctions } = require('./src/utils/state');
+const { loadSchema } = require('./src/database/schema');
+loadSchema();
 const { scheduleReminders, scheduleAutoBid } = require('./src/helpers/auctionCore');
 const { endAuction } = require('./src/helpers/endAuction');
 
