@@ -274,39 +274,35 @@ client.once('ready', async () => {
   const restoredAuctions = loadActiveAuctions();
 
   for (const [auctionId, auction] of restoredAuctions) {
-    activeAuctions.set(auctionId, auction);
+  activeAuctions.set(auctionId, auction);
 
-    const remaining = auction.endTime - Date.now();
-    if (remaining <= 0) continue;
+  const remaining = auction.endTime - Date.now();
+  if (remaining <= 0) continue;
 
-    // 🔔 END TIMEOUT
-    auction.endTimeout = setTimeout(
-  () => endAuction(client, auctionId),
-  remaining
-);
+  // 🔔 END
+  auction.endTimeout = setTimeout(
+    () => endAuction(client, auctionId),
+    remaining
+  );
 
-    // 🔔 TODOS OS REMINDERS (centralizado)
-    auction.reminderTimeouts = [];
-    auction.tenMinDmTimeout = null;
-    
-    const remaining = auction.endTime - Date.now();
-if (remaining > 0 && !auction._remindersScheduled) {
-  auction._remindersScheduled = true;
-  scheduleReminders(client, auction);
-}
+  // 🔔 REMINDERS
+  auction.reminderTimeouts = [];
+  auction.tenMinDmTimeout = null;
 
-    // 🤖 AUTOBIDS
-    const remaining = auction.endTime - Date.now();
-if (
-  remaining > 0 &&
-  auction.autoBids &&
-  auction.autoBids.size > 0 &&
-  auction.highestBidderId
-) {
-  scheduleAutoBid(client, auction, auction.highestBidderId);
-}
+  if (!auction._remindersScheduled) {
+    auction._remindersScheduled = true;
+    scheduleReminders(client, auction);
   }
 
+  // 🤖 AUTOBID
+  if (
+    auction.autoBids &&
+    auction.autoBids.size > 0 &&
+    auction.highestBidderId
+  ) {
+    scheduleAutoBid(client, auction, auction.highestBidderId);
+  }
+}
   console.log(`🟢 Restored ${activeAuctions.size} active auctions`);
 
   /* =========================
