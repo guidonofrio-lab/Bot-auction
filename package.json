@@ -5,8 +5,9 @@
   "main": "index.js",
   "type": "commonjs",
   "scripts": {
-    "start": "node index.js"
-  },
+  "start": "node index.js",
+  "migrate": "echo \"no migrations\""
+}
   "engines": {
     "node": "18.x"
   },
