@@ -1,27 +1,4 @@
 require('dotenv').config();
-
-console.log('🚀 Bot starting...');
-console.log('NODE_ENV:', process.env.NODE_ENV);
-console.log('TOKEN exists?', !!process.env.DISCORD_TOKEN);
-console.log('GUILD_ID exists?', !!process.env.GUILD_ID);
-
-console.log('BOOT 1');
-
-require('./src/database/db');
-console.log('BOOT 2');
-
-require('./src/database/auctionRepository');
-console.log('BOOT 3');
-
-process.on('unhandledRejection', err => {
-  console.error('UNHANDLED REJECTION:', err);
-});
-
-process.on('uncaughtException', err => {
-  console.error('UNCAUGHT EXCEPTION:', err);
-});
-
-require('dotenv').config();
 require('./src/database/schema');
 
 const {
@@ -297,32 +274,32 @@ client.once('ready', async () => {
   const restoredAuctions = loadActiveAuctions();
 
   for (const [auctionId, auction] of restoredAuctions) {
-  activeAuctions.set(auctionId, auction);
+    activeAuctions.set(auctionId, auction);
 
-  const remaining = auction.endTime - Date.now();
-  if (remaining <= 0) continue;
+    const remaining = auction.endTime - Date.now();
+    if (remaining <= 0) continue;
 
-  // 🔔 END TIMEOUT
-  auction.endTimeout = setTimeout(
-    () => endAuction(client, auctionId),
-    remaining
-  );
+    // 🔔 END TIMEOUT
+    auction.endTimeout = setTimeout(async () => {
+      try {
+        await endAuction(client, auction.auctionId);
+      } catch (err) {
+        console.error(`Failed to end auction ${auctionId}`, err);
+      }
+    }, remaining);
 
-  // 🔔 REMINDERS (UMA ÚNICA VEZ)
-  auction.reminderTimeouts = [];
-  auction.tenMinDmTimeout = null;
+    // 🔔 TODOS OS REMINDERS (centralizado)
+    auction.reminderTimeouts = [];
+    auction.tenMinDmTimeout = null;
+    
+    scheduleReminders(client, auction)
 
-  scheduleReminders(client, auction);
-
-  // 🤖 AUTOBID
-  if (
-    auction.autoBids &&
-    auction.autoBids.size > 0 &&
-    auction.highestBidderId
-  ) {
-    scheduleAutoBid(client, auction, auction.highestBidderId);
+    // 🤖 AUTOBIDS
+    if (auction.autoBids && auction.autoBids.size > 0 && auction.highestBidderId) {
+      scheduleAutoBid(client, auction, auction.highestBidderId);
+    }
   }
-}
+
   console.log(`🟢 Restored ${activeAuctions.size} active auctions`);
 
   /* =========================
@@ -338,9 +315,8 @@ client.once('ready', async () => {
   /* =========================
      START CHANNEL CHECKER
   ========================= */
-  setTimeout(() => {
   setInterval(checkAuctionChannels, CHANNEL_CHECK_INTERVAL);
-}, 10000);
+  await checkAuctionChannels();
 });
 
 /* =========================
@@ -658,17 +634,7 @@ async function checkAuctionChannels() {
   }
 }
 
-if (!process.env.DISCORD_TOKEN) {
-  throw new Error('DISCORD_TOKEN is missing');
-}
-
-if (!process.env.GUILD_ID) {
-  throw new Error('GUILD_ID is missing');
-}
-
-client.login(process.env.DISCORD_TOKEN)
-  .then(() => console.log('🤖 Discord login successful'))
-  .catch(err => {
-    console.error('❌ Discord login failed:', err);
-    process.exit(1);
-  });
+/* =========================
+   LOGIN
+========================= */
+client.login(TOKEN);
