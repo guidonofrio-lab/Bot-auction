@@ -74,6 +74,9 @@ function loadActiveAuctions() {
   const auctions = new Map();
 
   for (const row of rows) {
+     const durationHours = Math.round(
+  (Number(row.endTime) - Number(row.startTime)) / (60 * 60 * 1000)
+);
     auctions.set(row.auctionId, {
       auctionId: row.auctionId,
       channelId: row.channelId,
@@ -95,6 +98,8 @@ function loadActiveAuctions() {
 
       startTime: Number(row.startTime),
       endTime: Number(row.endTime),
+
+      duration: durationHours,
 
       endTimeout: null,
       reminderTimeouts: [],
