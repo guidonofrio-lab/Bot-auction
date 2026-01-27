@@ -280,13 +280,10 @@ client.once('ready', async () => {
     if (remaining <= 0) continue;
 
     // 🔔 END TIMEOUT
-    auction.endTimeout = setTimeout(async () => {
-      try {
-        await endAuction(client, auction.auctionId);
-      } catch (err) {
-        console.error(`Failed to end auction ${auctionId}`, err);
-      }
-    }, remaining);
+    auction.endTimeout = setTimeout(
+  () => endAuction(client, auctionId),
+  remaining
+);
 
     // 🔔 TODOS OS REMINDERS (centralizado)
     auction.reminderTimeouts = [];
