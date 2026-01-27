@@ -318,7 +318,9 @@ client.once('ready', async () => {
   /* =========================
      START CHANNEL CHECKER
   ========================= */
+  setTimeout(() => {
   setInterval(checkAuctionChannels, CHANNEL_CHECK_INTERVAL);
+}, 10000);
 });
 
 /* =========================
