@@ -1,3 +1,16 @@
+console.log('🚀 Bot starting...');
+console.log('NODE_ENV:', process.env.NODE_ENV);
+console.log('TOKEN exists?', !!process.env.DISCORD_TOKEN);
+console.log('GUILD_ID exists?', !!process.env.GUILD_ID);
+
+process.on('unhandledRejection', err => {
+  console.error('UNHANDLED REJECTION:', err);
+});
+
+process.on('uncaughtException', err => {
+  console.error('UNCAUGHT EXCEPTION:', err);
+});
+
 require('dotenv').config();
 require('./src/database/schema');
 
