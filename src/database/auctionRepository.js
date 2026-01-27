@@ -53,12 +53,10 @@ function saveAuction(auction) {
     highestBidderId: auction.highestBidderId ?? null,
 
     bidders: JSON.stringify([...auction.bidders]),
-    autoBids: JSON.stringify(
-      Object.fromEntries(auction.autoBids ?? new Map())
-    ),
+    autoBids: JSON.stringify(Object.fromEntries(auction.autoBids)),
 
-    startTime: Number(auction.startTime),
-    endTime: Number(auction.endTime)
+    startTime: auction.startTime,
+    endTime: auction.endTime
   });
 }
 
@@ -68,15 +66,12 @@ function saveAuction(auction) {
 function loadActiveAuctions() {
   const rows = db.prepare(`
     SELECT * FROM auctions
-    WHERE CAST(endTime AS INTEGER) > ?
+    WHERE endTime > ?
   `).all(Date.now());
 
   const auctions = new Map();
 
   for (const row of rows) {
-     const durationHours = Math.round(
-  (Number(row.endTime) - Number(row.startTime)) / (60 * 60 * 1000)
-);
     auctions.set(row.auctionId, {
       auctionId: row.auctionId,
       channelId: row.channelId,
@@ -87,19 +82,15 @@ function loadActiveAuctions() {
       description: row.description,
       currency: row.currency,
 
-      initialBid: Number(row.initialBid),
-      currentBid: Number(row.currentBid),
+      initialBid: row.initialBid,
+      currentBid: row.currentBid,
       highestBidderId: row.highestBidderId,
 
       bidders: new Set(JSON.parse(row.bidders || '[]')),
-      autoBids: new Map(
-        Object.entries(JSON.parse(row.autoBids || '{}'))
-      ),
+      autoBids: new Map(Object.entries(JSON.parse(row.autoBids || '{}'))),
 
-      startTime: Number(row.startTime),
-      endTime: Number(row.endTime),
-
-      duration: durationHours,
+      startTime: row.startTime,
+      endTime: row.endTime,
 
       endTimeout: null,
       reminderTimeouts: [],
