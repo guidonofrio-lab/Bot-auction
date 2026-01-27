@@ -634,6 +634,18 @@ async function checkAuctionChannels() {
   }
 }
 
+(async () => {
+  try {
+    console.log('🔐 Logging into Discord...');
+    await client.login(process.env.DISCORD_TOKEN);
+    console.log('🤖 Discord login successful');
+  } catch (err) {
+    console.error('❌ Discord login failed:', err);
+    // mantém o processo vivo para o Railway mostrar logs
+    setInterval(() => {}, 1 << 30);
+  }
+})();
+
 /* =========================
    LOGIN
 ========================= */
