@@ -1,97 +1,36 @@
 const db = require('./db');
 
-/* =========================
-   SAVE / UPDATE AUCTION
-========================= */
 function saveAuction(auction) {
-  const stmt = db.prepare(`
-    INSERT OR REPLACE INTO auctions (
-      auctionId,
-      channelId,
-      messageId,
-      sellerId,
-      item,
-      description,
-      currency,
-      initialBid,
-      currentBid,
-      highestBidderId,
-      bidders,
-      autoBids,
-      startTime,
-      endTime
-    ) VALUES (
-      @auctionId,
-      @channelId,
-      @messageId,
-      @sellerId,
-      @item,
-      @description,
-      @currency,
-      @initialBid,
-      @currentBid,
-      @highestBidderId,
-      @bidders,
-      @autoBids,
-      @startTime,
-      @endTime
+  db.prepare(`
+    INSERT OR REPLACE INTO auctions VALUES (
+      @auctionId,@channelId,@messageId,@sellerId,
+      @item,@description,@currency,
+      @initialBid,@currentBid,@highestBidderId,
+      @bidders,@autoBids,@startTime,@endTime
     )
-  `);
-
-  stmt.run({
-    auctionId: auction.auctionId,
-    channelId: auction.channelId,
-    messageId: auction.messageId,
-    sellerId: auction.sellerId,
-
-    item: auction.item,
-    description: auction.description,
-    currency: auction.currency,
-
-    initialBid: auction.initialBid,
-    currentBid: auction.currentBid,
-    highestBidderId: auction.highestBidderId ?? null,
-
+  `).run({
+    ...auction,
     bidders: JSON.stringify([...auction.bidders]),
-    autoBids: JSON.stringify(Object.fromEntries(auction.autoBids)),
-
-    startTime: auction.startTime,
-    endTime: auction.endTime
+    autoBids: JSON.stringify(Object.fromEntries(auction.autoBids || new Map()))
   });
 }
 
-/* =========================
-   LOAD ACTIVE AUCTIONS
-========================= */
 function loadActiveAuctions() {
   const rows = db.prepare(`
-    SELECT * FROM auctions
-    WHERE endTime > ?
+    SELECT * FROM auctions WHERE endTime > ?
   `).all(Date.now());
 
-  const auctions = new Map();
+  const map = new Map();
 
-  for (const row of rows) {
-    auctions.set(row.auctionId, {
-      auctionId: row.auctionId,
-      channelId: row.channelId,
-      messageId: row.messageId,
-      sellerId: row.sellerId,
-
-      item: row.item,
-      description: row.description,
-      currency: row.currency,
-
-      initialBid: row.initialBid,
-      currentBid: row.currentBid,
-      highestBidderId: row.highestBidderId,
-
-      bidders: new Set(JSON.parse(row.bidders || '[]')),
-      autoBids: new Map(Object.entries(JSON.parse(row.autoBids || '{}'))),
-
-      startTime: row.startTime,
-      endTime: row.endTime,
-
+  for (const r of rows) {
+    map.set(r.auctionId, {
+      ...r,
+      initialBid: Number(r.initialBid),
+      currentBid: Number(r.currentBid),
+      bidders: new Set(JSON.parse(r.bidders || '[]')),
+      autoBids: new Map(Object.entries(JSON.parse(r.autoBids || '{}'))),
+      startTime: Number(r.startTime),
+      endTime: Number(r.endTime),
       endTimeout: null,
       reminderTimeouts: [],
       tenMinDmTimeout: null,
@@ -99,18 +38,11 @@ function loadActiveAuctions() {
     });
   }
 
-  return auctions;
+  return map;
 }
 
-/* =========================
-   DELETE AUCTION
-========================= */
-function deleteAuction(auctionId) {
-  db.prepare(`DELETE FROM auctions WHERE auctionId = ?`).run(auctionId);
+function deleteAuction(id) {
+  db.prepare(`DELETE FROM auctions WHERE auctionId = ?`).run(id);
 }
 
-module.exports = {
-  saveAuction,
-  loadActiveAuctions,
-  deleteAuction
-};
+module.exports = { saveAuction, loadActiveAuctions, deleteAuction };
