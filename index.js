@@ -13,9 +13,6 @@ console.log('BOOT 2');
 require('./src/database/auctionRepository');
 console.log('BOOT 3');
 
-require('./src/events/interactionCreate');
-console.log('BOOT 4');
-
 process.on('unhandledRejection', err => {
   console.error('UNHANDLED REJECTION:', err);
 });
