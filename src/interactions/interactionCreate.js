@@ -19,6 +19,7 @@ const { repostAuction } = require('../helpers/repostAuction');
 
 const {
   sendOutbidDM,
+  sendTenMinDMs,
   sendBidDMToSeller,
   sendEndDM,
   sendGiveawayEmbed,
@@ -67,24 +68,17 @@ const {
 } = require('../config/constants');
 
 module.exports = async function interactionCreateHandler(client, interaction) {
-  
-    // 🔒 Ignora interações fora de servidores (DM, webhook, etc)
-  if (!interaction.guild) return;
 
-  let member = null;
+  const member = interaction.guild
+    ? await interaction.guild.members.fetch(interaction.user.id)
+    : null;
 
-  if (interaction.guild) {
-    try {
-      member = await interaction.guild.members.fetch(interaction.user.id);
-    } catch (err) {
-      member = null;
-    }
-  }
-
-    /* ========= /auction ========= */
+  /* ========= /auction ========= */
   if (interaction.isChatInputCommand() && interaction.commandName === 'auction') {
 
-    if (!member || !member.roles.cache.has(AUCTION_ROLE_ID)) {
+    const member = await interaction.guild.members.fetch(interaction.user.id);
+
+    if (!member.roles.cache.has(AUCTION_ROLE_ID)) {
       return interaction.reply({
         content: '❌ You must have the Auction Member role.',
         ephemeral: true
@@ -92,14 +86,9 @@ module.exports = async function interactionCreateHandler(client, interaction) {
     }
 
     // Verificar se já existe um leilão ativo no canal
-    const activeInChannel = Array.from(activeAuctions.values())
-      .some(auction => auction.channelId === interaction.channel.id);
-
+    const activeInChannel = Array.from(activeAuctions.values()).some(auction => auction.channelId === interaction.channel.id);
     if (activeInChannel) {
-      return interaction.reply({
-        content: '❌ There is already an active auction in this channel.',
-        ephemeral: true
-      });
+      return interaction.reply({ content: '❌ There is already an active auction in this channel.', ephemeral: true });
     }
 
     const modal = new ModalBuilder()
@@ -118,10 +107,7 @@ module.exports = async function interactionCreateHandler(client, interaction) {
           new TextInputBuilder()
             .setCustomId(id)
             .setLabel(label)
-            .setStyle(id === 'description'
-              ? TextInputStyle.Paragraph
-              : TextInputStyle.Short
-            )
+            .setStyle(id === 'description' ? TextInputStyle.Paragraph : TextInputStyle.Short)
             .setRequired(true)
         )
       );
@@ -146,6 +132,7 @@ module.exports = async function interactionCreateHandler(client, interaction) {
 
     // Cancelar timeouts
     if (auction.endTimeout) clearTimeout(auction.endTimeout);
+    if (auction.autoBidTimeout) clearTimeout(auction.autoBidTimeout);
     if (auction.reminderTimeouts) auction.reminderTimeouts.forEach(t => clearTimeout(t));
     if (auction.tenMinDmTimeout) clearTimeout(auction.tenMinDmTimeout);
 
@@ -594,6 +581,7 @@ deleteAuction(auctionId);
     const durationHours = Number(interaction.values[0]);
 
     if (durationHours === 0.5) {
+      const member = await interaction.guild.members.fetch(interaction.user.id);
 
       const isMod = member.roles.cache.has(MOD_ROLE_ID);
       const isAdmin = member.roles.cache.has(ADMIN_ROLE_ID);
@@ -630,6 +618,7 @@ deleteAuction(auctionId);
   if (interaction.isButton() && interaction.customId === 'close_order') {
     await interaction.deferReply({ ephemeral: true });
 
+    const member = await interaction.guild.members.fetch(interaction.user.id);
 
     if (
       !member.roles.cache.has(MOD_ROLE_ID) &&
@@ -815,14 +804,7 @@ deleteAuction(auctionId);
     }
 
   /* ========= BID BUTTONS ========= */
-  if (
-  interaction.isButton() &&
-  (
-    interaction.customId.startsWith('bid_min:') ||
-    interaction.customId.startsWith('bid_custom:') ||
-    interaction.customId.startsWith('bid_auto:')
-  )
-) {
+  if (interaction.isButton() && interaction.customId.includes(':')) {
 
     const [action, auctionId] = interaction.customId.split(':');
     const auction = activeAuctions.get(auctionId);
@@ -891,12 +873,9 @@ saveAuction(auction);
     /* ===== AUTOBID ===== */
     if (action === 'bid_auto') {
 
-      if (!member || !member.roles.cache.has(AUTOBID_ROLE_ID)) {
-  return interaction.reply({
-    content: '❌ AutoBid is a premium feature.',
-    ephemeral: true
-  });
-}
+      if (!interaction.member.roles.cache.has(AUTOBID_ROLE_ID)) {
+        return interaction.reply({ content: '❌ AutoBid is a premium feature.', ephemeral: true });
+      }
 
       const modal = new ModalBuilder()
         .setCustomId(`auto_bid:${auctionId}`)
@@ -1015,4 +994,4 @@ if (interaction.isModalSubmit() && interaction.customId.startsWith('auto_bid:'))
     ephemeral: true
   });
 }
-};
+}
