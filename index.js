@@ -1,3 +1,5 @@
+require('dotenv').config();
+
 console.log('🚀 Bot starting...');
 console.log('NODE_ENV:', process.env.NODE_ENV);
 console.log('TOKEN exists?', !!process.env.DISCORD_TOKEN);
@@ -667,17 +669,7 @@ if (!process.env.GUILD_ID) {
   throw new Error('GUILD_ID is missing');
 }
 
-console.log('BEFORE LOGIN');
-
-await client.login(process.env.TOKEN);
-
-console.log('AFTER LOGIN');
-
-console.log('🚀 Bot starting...');
-/* =========================
-   LOGIN
-========================= */
-client.login(TOKEN)
+client.login(process.env.DISCORD_TOKEN)
   .then(() => console.log('🤖 Discord login successful'))
   .catch(err => {
     console.error('❌ Discord login failed:', err);
