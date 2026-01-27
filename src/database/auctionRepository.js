@@ -37,7 +37,7 @@ function saveAuction(auction) {
       @endTime
     )
   `);
- 
+
   stmt.run({
     auctionId: auction.auctionId,
     channelId: auction.channelId,
@@ -53,14 +53,12 @@ function saveAuction(auction) {
     highestBidderId: auction.highestBidderId ?? null,
 
     bidders: JSON.stringify([...auction.bidders]),
-    autoBids: new Map(
-      Object.entries(
-        JSON.parse(row.autoBids ?? '{}')
-      )
+    autoBids: JSON.stringify(
+      Object.fromEntries(auction.autoBids ?? new Map())
     ),
 
-    startTime: Number(row.startTime),
-    endTime: Number(row.endTime),
+    startTime: Number(auction.startTime),
+    endTime: Number(auction.endTime)
   });
 }
 
