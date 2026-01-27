@@ -1,9 +1,9 @@
 {
-  "name": "auctioneer",
+  "name": "bot-auction",
   "version": "1.0.0",
-  "description": "Discord auction bot",
-  "main": "index.js",
+  "private": true,
   "type": "commonjs",
+  "main": "index.js",
   "scripts": {
     "start": "node index.js"
   },
@@ -11,9 +11,8 @@
     "node": "18.x"
   },
   "dependencies": {
-    "better-sqlite3": "^9.4.0",
-    "discord.js": "^14.15.3",
-    "sqlite3": "^5.1.7",
-    "dotenv": "^16.4.5"
+    "discord.js": "^14.14.1",
+    "dotenv": "^16.3.1",
+    "better-sqlite3": "^9.4.0"
   }
 }
