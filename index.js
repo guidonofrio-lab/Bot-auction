@@ -279,20 +279,17 @@ client.once('ready', async () => {
   const remaining = auction.endTime - Date.now();
   if (remaining <= 0) continue;
 
-  // 🔔 END
+  // 🔔 END TIMEOUT
   auction.endTimeout = setTimeout(
     () => endAuction(client, auctionId),
     remaining
   );
 
-  // 🔔 REMINDERS
+  // 🔔 REMINDERS (UMA ÚNICA VEZ)
   auction.reminderTimeouts = [];
   auction.tenMinDmTimeout = null;
 
-  if (!auction._remindersScheduled) {
-    auction._remindersScheduled = true;
-    scheduleReminders(client, auction);
-  }
+  scheduleReminders(client, auction);
 
   // 🤖 AUTOBID
   if (
