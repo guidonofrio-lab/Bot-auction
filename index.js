@@ -635,6 +635,7 @@ async function checkAuctionChannels() {
   }
 }
 
+console.log('🚀 Bot starting...');
 /* =========================
    LOGIN
 ========================= */
