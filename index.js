@@ -289,12 +289,22 @@ client.once('ready', async () => {
     auction.reminderTimeouts = [];
     auction.tenMinDmTimeout = null;
     
-    scheduleReminders(client, auction)
+    const remaining = auction.endTime - Date.now();
+if (remaining > 0 && !auction._remindersScheduled) {
+  auction._remindersScheduled = true;
+  scheduleReminders(client, auction);
+}
 
     // 🤖 AUTOBIDS
-    if (auction.autoBids && auction.autoBids.size > 0 && auction.highestBidderId) {
-      scheduleAutoBid(client, auction, auction.highestBidderId);
-    }
+    const remaining = auction.endTime - Date.now();
+if (
+  remaining > 0 &&
+  auction.autoBids &&
+  auction.autoBids.size > 0 &&
+  auction.highestBidderId
+) {
+  scheduleAutoBid(client, auction, auction.highestBidderId);
+}
   }
 
   console.log(`🟢 Restored ${activeAuctions.size} active auctions`);
@@ -313,7 +323,6 @@ client.once('ready', async () => {
      START CHANNEL CHECKER
   ========================= */
   setInterval(checkAuctionChannels, CHANNEL_CHECK_INTERVAL);
-  await checkAuctionChannels();
 });
 
 /* =========================
