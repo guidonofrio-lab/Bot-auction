@@ -648,8 +648,21 @@ async function checkAuctionChannels() {
   }
 }
 
+if (!process.env.DISCORD_TOKEN) {
+  throw new Error('DISCORD_TOKEN is missing');
+}
+
+if (!process.env.GUILD_ID) {
+  throw new Error('GUILD_ID is missing');
+}
+
 console.log('🚀 Bot starting...');
 /* =========================
    LOGIN
 ========================= */
-client.login(TOKEN);
+client.login(TOKEN)
+  .then(() => console.log('🤖 Discord login successful'))
+  .catch(err => {
+    console.error('❌ Discord login failed:', err);
+    process.exit(1);
+  });
